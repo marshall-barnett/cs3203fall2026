@@ -52,17 +52,17 @@ The sources are chosen ahead of time, in `scraper/stores.json` plus the API sour
 |---|---|---|
 | Google Books API | new (Google Play ebooks) | **On.** Official API. Works without a key, but keyless requests share one quota with the whole internet and often get HTTP 429, so set a free `GOOGLE_BOOKS_API_KEY` |
 | eBay Browse API | used and new, from many sellers | **On when keys are set.** Free eBay developer account; set `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` as environment variables or Render/GitHub secrets |
-| Bookshop.org | new | Verified, **off until terms are reviewed** |
-| AbeBooks | used and new (lowest of each) | Verified, **off until terms are reviewed** |
-| eCampus | used and new (rentals skipped) | Verified, **off until terms are reviewed** |
-| Barnes & Noble | new, every format | Verified, **off until terms are reviewed** |
+| Bookshop.org | new | **On.** Verified; terms reviewed by the team |
+| AbeBooks | used and new (lowest of each) | **On.** Verified; terms reviewed by the team |
+| eCampus | used and new (rentals skipped) | **On.** Verified; terms reviewed by the team |
+| Barnes & Noble | new, every format | **On.** Verified; terms reviewed by the team |
 | ThriftBooks | used and new | **Keep off:** its Terms of Use forbid collecting prices with robots |
 
 "Verified" means that on 2026-12-03 each store's ISBN page was opened without cookies (the way the scraper sees it), robots.txt allowed that page, and the page contained schema.org price data the reader understands. Each entry in `stores.json` records what was checked.
 
 Stores that blocked automated requests outright (HTTP 403) or disallowed the page in robots.txt were not added: Better World Books, Biblio, Powell's, Books-A-Million, BooksRun, Alibris and Half Price Books.
 
-**Before enabling a store**, someone on the team should read its terms of use. Many retailers forbid automated price collection even when robots.txt allows it (ThriftBooks does). Turning a store on is one line: `"enabled": true`.
+**Before enabling a new store**, someone on the team should read its terms of use (the four above were reviewed on 2026-12-03). Many retailers forbid automated price collection even when robots.txt allows it (ThriftBooks does). Turning a store on is one line: `"enabled": true`.
 
 **Adding a store**: find its page address for an ISBN (try `/isbn/<isbn>`, `?isbn=<isbn>`, or searching an ISBN and noting where it lands), check robots.txt allows that path, view the page source and look for `application/ld+json` with `"Offer"` and a price, then add an entry with `{isbn}` where the ISBN goes.
 

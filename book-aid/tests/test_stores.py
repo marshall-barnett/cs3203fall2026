@@ -24,6 +24,11 @@ def test_thriftbooks_stays_disabled_because_its_terms_forbid_scraping():
     assert "ThriftBooks" not in names
 
 
+def test_the_four_reviewed_stores_are_enabled():
+    names = {store["name"] for store in load_stores(STORES_FILE)}
+    assert names == {"Bookshop.org", "AbeBooks", "eCampus", "Barnes & Noble"}
+
+
 def test_only_enabled_stores_are_used(tmp_path):
     off = {**ON, "name": "Off", "enabled": False}
     unset = {key: value for key, value in ON.items() if key != "enabled"}

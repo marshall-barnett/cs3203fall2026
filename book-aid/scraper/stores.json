@@ -2,34 +2,34 @@
   {
     "name": "Bookshop.org",
     "isbn_url": "https://bookshop.org/book/{isbn}",
-    "enabled": false,
+    "enabled": true,
     "copies": "new",
-    "checked": "2026-12-03: robots.txt allows /book/ and /p/books/; page has schema.org Book + Offer (USD, NewCondition)",
-    "terms": "Not reviewed (terms page did not load). Review before enabling."
+    "checked": "2026-12-03: robots.txt allows /book/ and /p/books/; page has schema.org Book + Offer (USD, NewCondition); robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed",
+    "terms": "Reviewed by the team on 2026-12-03: no rule against automated price lookups found."
   },
   {
     "name": "AbeBooks",
     "isbn_url": "https://www.abebooks.com/products/isbn/{isbn}",
-    "enabled": false,
+    "enabled": true,
     "copies": "used and new (lowest price of each)",
-    "checked": "2026-12-03: robots.txt allows /products/isbn/ (not /servlet/); page has schema.org AggregateOffer (USD) per condition",
-    "terms": "Not reviewed. Review before enabling."
+    "checked": "2026-12-03: robots.txt allows /products/isbn/ (not /servlet/); page has schema.org AggregateOffer (USD) per condition; robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed",
+    "terms": "Reviewed by the team on 2026-12-03: no rule against automated price lookups found."
   },
   {
     "name": "eCampus",
     "isbn_url": "https://www.ecampus.com/bk_detail.asp?isbn={isbn}",
-    "enabled": false,
+    "enabled": true,
     "copies": "used and new (rentals are skipped)",
-    "checked": "2026-12-03: robots.txt allows the page; schema.org Book with used, new and rental Offers (USD)",
-    "terms": "Not reviewed. Review before enabling."
+    "checked": "2026-12-03: robots.txt allows the page; schema.org Book with used, new and rental Offers (USD); robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed",
+    "terms": "Reviewed by the team on 2026-12-03: no rule against automated price lookups found."
   },
   {
     "name": "Barnes & Noble",
     "isbn_url": "https://www.barnesandnoble.com/w/?ean={isbn}",
-    "enabled": false,
+    "enabled": true,
     "copies": "new (every format; matched by ISBN)",
-    "checked": "2026-12-03: robots.txt allows /w/; schema.org ProductGroup with a Product + Offer per edition (ISBN in sku)",
-    "terms": "Not reviewed (terms page did not load). Review before enabling."
+    "checked": "2026-12-03: robots.txt allows /w/; schema.org ProductGroup with a Product + Offer per edition (ISBN in sku); robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed",
+    "terms": "Reviewed by the team on 2026-12-03: no rule against automated price lookups found."
   },
   {
     "name": "ThriftBooks",
