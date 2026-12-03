@@ -153,6 +153,15 @@ def test_error_status_raises_http_status_error(policy):
     assert caught.value.status == 503
 
 
+def test_error_messages_never_include_the_url(policy):
+    secret_url = "https://books.example/search?key=SECRET"
+    routes = {secret_url: requests.ConnectionError(secret_url)}
+    fetcher, _ = make_fetcher(replace(policy, respect_robots_txt=False), routes)
+    with pytest.raises(FetchError) as caught:
+        fetcher.get_text(secret_url)
+    assert "SECRET" not in str(caught.value)
+
+
 def test_network_errors_become_fetch_errors(policy):
     fetcher, _ = make_fetcher(replace(policy, respect_robots_txt=False), {PAGE: requests.Timeout("slow")})
     with pytest.raises(FetchError):

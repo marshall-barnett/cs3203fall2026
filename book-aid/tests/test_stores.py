@@ -1,7 +1,7 @@
 """Unit tests for the store registry (scraper/stores.py)."""
 
 import pytest
-from fakes import FakeFetcher, write_json
+from fakes import HOBBIT, FakeFetcher, write_json
 
 from scraper.ebay import EbaySource
 from scraper.google_books import GoogleBooksSource
@@ -50,3 +50,11 @@ def test_ebay_is_added_when_its_keys_are_set(tmp_path, policy):
         GoogleBooksSource,
         EbaySource,
     ]
+
+
+def test_google_books_gets_the_api_key_from_environment(tmp_path, policy):
+    fetcher = FakeFetcher()
+    path = write_json(tmp_path / "stores.json", [])
+    google = build_sources(fetcher, policy, path, env={"GOOGLE_BOOKS_API_KEY": "my-key"})[0]
+    google.lookup(HOBBIT)
+    assert "key=my-key" in fetcher.urls[0]

@@ -49,7 +49,7 @@ The sources are chosen ahead of time, in `scraper/stores.json` plus the API sour
 
 | Source | Copies | Status |
 |---|---|---|
-| Google Books API | new (Google Play ebooks) | **On.** Official API, no key needed |
+| Google Books API | new (Google Play ebooks) | **On.** Official API. Works without a key, but keyless requests share one quota with the whole internet and often get HTTP 429, so set a free `GOOGLE_BOOKS_API_KEY` |
 | eBay Browse API | used and new, from many sellers | **On when keys are set.** Free eBay developer account; set `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` as environment variables or Render/GitHub secrets |
 | Bookshop.org | new | Verified, **off until terms are reviewed** |
 | AbeBooks | used and new (lowest of each) | Verified, **off until terms are reviewed** |
@@ -93,6 +93,7 @@ Settings (environment variables):
 | `BOOKAID_ENV` | `dev` (default), `staging` or `production`: picks `config/<env>.json` |
 | `BOOKAID_DB_PATH` | where the SQLite file lives (default `data/books.db`, ignored by git) |
 | `BOOKAID_BACKGROUND_REFRESH` | `true` makes the website refresh popular books every `refresh_after_minutes` |
+| `GOOGLE_BOOKS_API_KEY` | your own Google Books quota (free from Google Cloud: enable "Books API", create an API key) |
 | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` | turn on the eBay source |
 | `BOOKAID_<SETTING>` | override any security setting, e.g. `BOOKAID_REFRESH_AFTER_MINUTES=60` |
 
@@ -100,7 +101,7 @@ Settings (environment variables):
 
 - The free Render web service **wipes its disk on every deploy and sleeps when idle**, so the SQLite database starts empty after each deploy. The site still works (prices are checked on first visit), but history is lost. For a permanent database, move to hosted PostgreSQL; all database code is in `ListingRepository`, so nothing else changes.
 - Set `BOOKAID_BACKGROUND_REFRESH=true` on the web service for scheduled refreshes. A separate Render cron job can't share the web service's SQLite file; it would need PostgreSQL too.
-- Put the eBay keys in Render's environment settings, never in the repo.
+- Put the Google Books and eBay keys in Render's environment settings, never in the repo.
 
 ## Reliability (matches the M10-S2 SLA answer)
 
@@ -115,7 +116,7 @@ See [SECURITY_CONSTANTS.md](SECURITY_CONSTANTS.md) for how both components follo
 
 - **SQL injection (CWE-89):** every query uses `?` placeholders.
 - **Cross-site scripting (CWE-79):** page templates escape everything, and store links that aren't `http(s)` (e.g. `javascript:`) are dropped before they are stored.
-- **Secrets (CWE-798):** the only secrets (eBay keys) come from environment variables.
+- **Secrets (CWE-798):** the only secrets (Google Books and eBay keys) come from environment variables, and error messages never include URLs, so a key can't leak into the logs.
 - **Polite scraping:** robots.txt is obeyed for every scraped page (official APIs are governed by their terms instead), requests are rate-limited per site, and the bot names itself in its User-Agent.
 
 ## Code quality and complexity

@@ -49,3 +49,9 @@ def test_duplicate_isbns_appear_once_and_results_are_capped(policy):
     catalog = BookCatalog(FakeFetcher({GOOGLE: json.dumps(many)}), policy)
     books = catalog.find("hobbit")
     assert len({book.isbn for book in books}) == len(books) <= policy.max_editions_per_search
+
+
+def test_catalog_sends_google_api_key_when_set(policy):
+    fetcher = FakeFetcher({GOOGLE: fixture_text("google_books.json")})
+    BookCatalog(fetcher, policy, google_api_key="my-key").find("dune")
+    assert "key=my-key" in fetcher.urls[0]

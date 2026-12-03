@@ -72,5 +72,5 @@ The keyword limit shows the danger well. If PriceSort checked `len(keyword) > 25
 
 - **SQL injection (CWE-89):** every database query uses `?` placeholders. `test_text_that_looks_like_sql_is_stored_as_plain_text` proves scraped text can't change the SQL.
 - **Cross-site scripting (CWE-79):** templates escape all store text, and `safe_link()` drops any store link that isn't `http(s)` (such as `javascript:`) before it is saved.
-- **No secrets in the code (CWE-798):** the eBay keys are read only from `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` environment variables (Render or GitHub secrets), never from `config/*.json`. Settings and secrets are kept apart on purpose: settings are reviewed in pull requests, secrets never appear in the repo.
+- **No secrets in the code (CWE-798):** the Google Books key and eBay keys are read only from the `GOOGLE_BOOKS_API_KEY`, `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` environment variables (Render or GitHub secrets), never from `config/*.json`. Settings and secrets are kept apart on purpose: settings are reviewed in pull requests, secrets never appear in the repo.
 - **Polite scraping:** robots.txt is obeyed for every scraped page, requests are rate-limited per site, and the bot identifies itself in its User-Agent.

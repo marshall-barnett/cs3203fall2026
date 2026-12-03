@@ -8,7 +8,7 @@ from fakes import HOBBIT, FakeFetcher, fixture_text
 
 from listing import NEW, BookRef
 from scraper.fetcher import FetchError
-from scraper.google_books import GoogleBooksSource, search_volumes, volume_to_book
+from scraper.google_books import GoogleBooksSource, api_key_from_environment, search_volumes, volume_to_book
 
 
 @pytest.fixture
@@ -71,3 +71,21 @@ def test_volume_to_book_prefers_first_valid_isbn_as_isbn13():
 
 def test_volume_without_isbn_gives_none():
     assert volume_to_book({"volumeInfo": {"title": "Pamphlet"}}) is None
+
+
+def test_api_key_is_sent_when_set(policy):
+    fetcher = FakeFetcher()
+    GoogleBooksSource(fetcher, policy, api_key="my-key").lookup(HOBBIT)
+    assert parse_qs(urlsplit(fetcher.urls[0]).query)["key"] == ["my-key"]
+
+
+def test_no_key_parameter_without_a_key(policy):
+    fetcher = FakeFetcher()
+    GoogleBooksSource(fetcher, policy).lookup(HOBBIT)
+    assert "key" not in parse_qs(urlsplit(fetcher.urls[0]).query)
+
+
+def test_api_key_comes_from_environment_only():
+    assert api_key_from_environment({"GOOGLE_BOOKS_API_KEY": " abc "}) == "abc"
+    assert api_key_from_environment({"GOOGLE_BOOKS_API_KEY": ""}) is None
+    assert api_key_from_environment({}) is None

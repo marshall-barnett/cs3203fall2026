@@ -23,9 +23,10 @@ LOOKUP_ERRORS = (FetchError, ValueError, KeyError, TypeError)
 
 
 class BookCatalog:
-    def __init__(self, fetcher: PoliteFetcher, policy: SecurityPolicy):
+    def __init__(self, fetcher: PoliteFetcher, policy: SecurityPolicy, google_api_key: str | None = None):
         self._fetcher = fetcher
         self._policy = policy
+        self._google_api_key = google_api_key
 
     def find(self, query: str) -> list[BookRef]:
         """Editions matching the query, best matches first, one per ISBN."""
@@ -36,7 +37,7 @@ class BookCatalog:
 
     def _from_google(self, query: str) -> list[BookRef]:
         try:
-            items = search_volumes(self._fetcher, query, self._policy.max_editions_per_search)
+            items = search_volumes(self._fetcher, query, self._policy.max_editions_per_search, self._google_api_key)
         except LOOKUP_ERRORS as error:
             log.warning("Google Books lookup failed: %s", error)
             return []
