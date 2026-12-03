@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Bookshop.org",
+    "isbn_url": "https://bookshop.org/book/{isbn}",
+    "enabled": false,
+    "copies": "new",
+    "checked": "2026-12-03: robots.txt allows /book/ and /p/books/; page has schema.org Book + Offer (USD, NewCondition)",
+    "terms": "Not reviewed (terms page did not load). Review before enabling."
+  },
+  {
+    "name": "AbeBooks",
+    "isbn_url": "https://www.abebooks.com/products/isbn/{isbn}",
+    "enabled": false,
+    "copies": "used and new (lowest price of each)",
+    "checked": "2026-12-03: robots.txt allows /products/isbn/ (not /servlet/); page has schema.org AggregateOffer (USD) per condition",
+    "terms": "Not reviewed. Review before enabling."
+  },
+  {
+    "name": "eCampus",
+    "isbn_url": "https://www.ecampus.com/bk_detail.asp?isbn={isbn}",
+    "enabled": false,
+    "copies": "used and new (rentals are skipped)",
+    "checked": "2026-12-03: robots.txt allows the page; schema.org Book with used, new and rental Offers (USD)",
+    "terms": "Not reviewed. Review before enabling."
+  },
+  {
+    "name": "Barnes & Noble",
+    "isbn_url": "https://www.barnesandnoble.com/w/?ean={isbn}",
+    "enabled": false,
+    "copies": "new (every format; matched by ISBN)",
+    "checked": "2026-12-03: robots.txt allows /w/; schema.org ProductGroup with a Product + Offer per edition (ISBN in sku)",
+    "terms": "Not reviewed (terms page did not load). Review before enabling."
+  },
+  {
+    "name": "ThriftBooks",
+    "isbn_url": "https://www.thriftbooks.com/browse/?b.search={isbn}",
+    "enabled": false,
+    "copies": "used and new",
+    "checked": "2026-12-03: robots.txt allows /browse/; schema.org Product/Book with an Offer per edition and condition",
+    "terms": "DO NOT ENABLE: Terms of Use (updated 2026-09-24) forbid collecting product prices and using robots or data-gathering tools."
+  }
+]

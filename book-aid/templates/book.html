@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | Best Price Book Aid{% endblock %}
+{% block content %}
+  <h2>{{ title }}</h2>
+  <p class="muted">
+    {% if book.author %}{{ book.author }} · {% endif %}ISBN {{ book.isbn }}<br>
+    {% if checked_at %}Prices checked {{ checked_at.strftime("%b %d, %Y at %H:%M UTC") }}{% else %}Prices not checked yet{% endif %}
+    across {{ sources|join(", ") }}.
+  </p>
+
+  <form method="get" action="/book/{{ book.isbn }}">
+    <select name="condition" aria-label="Condition">
+      <option value="">Any condition</option>
+      {% for condition in conditions %}
+        <option value="{{ condition }}" {{ "selected" if args.get("condition") == condition }}>{{ condition|capitalize }}</option>
+      {% endfor %}
+    </select>
+    <input name="max_price" type="number" step="0.01" min="0" value="{{ args.get('max_price', '') }}" placeholder="Max $">
+    <button type="submit">Filter</button>
+  </form>
+
+  {% if listings %}
+    <table>
+      <tr><th class="price">Price</th><th>Condition</th><th>Seller</th><th>Store</th><th></th></tr>
+      {% for listing in listings %}
+        <tr class="{{ 'best' if loop.first }}">
+          <td class="price">${{ "%.2f"|format(listing.price) }}</td>
+          <td>{{ listing.condition|capitalize }}</td>
+          <td>{{ listing.seller }}</td>
+          <td>{{ listing.source }}</td>
+          <td>{% if listing.url %}<a href="{{ listing.url }}" rel="nofollow noopener" target="_blank">View</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </table>
+    <p class="muted">{{ listings|length }} price(s), cheapest first. Prices are in US dollars and may not include shipping.</p>
+  {% else %}
+    <p>No prices found for this edition right now.</p>
+  {% endif %}
+{% endblock %}
