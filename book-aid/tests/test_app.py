@@ -35,8 +35,8 @@ class FakeService:
             raise ValueError(f"{isbn!r} is not a valid ISBN")
         return HOBBIT
 
-    def prices_for(self, isbn, force_refresh=False):
-        self.price_requests.append(isbn)
+    def prices_for(self, isbn, force_refresh=False, count_visit=True):
+        self.price_requests.append((isbn, count_visit))
         return self.listings
 
     def last_checked_at(self, isbn):
@@ -147,7 +147,13 @@ def test_page_text_from_stores_is_escaped(client, service):
 
 def test_api_search_returns_editions(client):
     data = client.get("/api/search?q=hobbit").get_json()
-    assert data[0] == {**vars(HOBBIT), "cheapest_price": 7.25, "has_prices": True, "url": "/book/9780547928227"}
+    assert data[0] == {
+        **vars(HOBBIT),
+        "cheapest_price": 7.25,
+        "has_prices": True,
+        "url": "/book/9780547928227",
+        "prices_url": "/api/prices/9780547928227?preview=1",
+    }
     assert data[1]["cheapest_price"] is None and data[1]["has_prices"] is False
 
 
@@ -175,3 +181,20 @@ def test_importing_the_app_does_not_build_the_real_service():
     import app
 
     assert app.app.extensions["price_service"] is None
+
+
+def test_search_rows_carry_a_preview_prices_link_with_the_filters(client):
+    page = client.get("/?q=hobbit&condition=used").get_data(as_text=True)
+    assert 'data-prices-url="/api/prices/9780547928227?preview=1&amp;condition=used"' in page
+    assert "PARALLEL_CHECKS" in page
+
+
+def test_preview_price_checks_are_not_counted_as_visits(client, service):
+    client.get(f"/api/prices/{HOBBIT.isbn}?preview=1")
+    client.get(f"/book/{HOBBIT.isbn}")
+    assert service.price_requests == [(HOBBIT.isbn, False), (HOBBIT.isbn, True)]
+
+
+def test_api_prices_reports_how_many_prices_exist_before_filtering(client):
+    data = client.get(f"/api/prices/{HOBBIT.isbn}?max_price=1").get_json()
+    assert data["listings"] == [] and data["unfiltered_count"] == 2

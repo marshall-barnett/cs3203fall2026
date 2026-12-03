@@ -224,3 +224,9 @@ def _far_future():
     from datetime import datetime, timezone
 
     return datetime(2100, 1, 1, tzinfo=timezone.utc)
+
+
+def test_preview_checks_are_not_counted_for_the_scheduled_refresh(repository, policy):
+    service = make_service(repository, replace(policy, refresh_after_minutes=0), [StubSource("A", [1.0])])
+    service.prices_for(HOBBIT.isbn, count_visit=False)
+    assert repository.books_to_refresh(checked_before=_far_future(), limit=5) == []

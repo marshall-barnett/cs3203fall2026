@@ -6,7 +6,8 @@ Pages
 
 JSON API
   /api/search?q=...  matching editions
-  /api/prices/<isbn> prices for one edition
+  /api/prices/<isbn> prices for one edition (?preview=1: don't count as a visit;
+                     the search page uses this to fill in each edition's price)
   /health            health check for Render / CI
 
 The condition and max-price filters are part of the search itself: they are
@@ -28,6 +29,7 @@ DEFAULT_PORT = 5000
 BAD_REQUEST = 400
 NOT_FOUND = 404
 FILTER_NAMES = ("condition", "max_price")
+PREVIEW_FLAG = "preview"
 
 
 def create_app(service=None) -> Flask:
@@ -108,6 +110,7 @@ def api_prices(isbn):
             "book": asdict(view["book"]),
             "checked_at": view["checked_at"].isoformat() if view["checked_at"] else None,
             "listings": [asdict(listing) for listing in view["listings"]],
+            "unfiltered_count": view["unfiltered_count"],
         }
     )
 
@@ -132,6 +135,7 @@ def _edition_row(book, stored: list, args) -> dict:
         "cheapest_price": matching[0].price if matching else None,
         "has_prices": bool(stored),
         "url": url_for("book_page", isbn=book.isbn, **_active_filters(args)),
+        "prices_url": url_for("api_prices", isbn=book.isbn, **{PREVIEW_FLAG: 1}, **_active_filters(args)),
     }
 
 
@@ -146,11 +150,12 @@ def _filter_context() -> dict:
 def _prices_view(isbn: str, args) -> dict:
     service = _service()
     book = service.book(isbn)
-    listings = service.prices_for(book.isbn)
+    listings = service.prices_for(book.isbn, count_visit=not args.get(PREVIEW_FLAG))
     return {
         "book": book,
         "title": book.title or (listings[0].title if listings else book.isbn),
         "listings": filter_listings(listings, args),
+        "unfiltered_count": len(listings),
         "checked_at": service.last_checked_at(book.isbn),
         "sources": service.source_names,
     }

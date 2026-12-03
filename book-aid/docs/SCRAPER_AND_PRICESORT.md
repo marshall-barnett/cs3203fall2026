@@ -13,7 +13,7 @@ These are Marshall's two components, as assigned in the Canvas module activities
 
 The site shows **current prices for a book across many stores**, new and used. Visitors never type in a website. They search for a book, pick the edition, and the app checks every store in its registry for that edition's ISBN.
 
-1. **Search** (`/?q=calculus stewart`): the catalog (Google Books, with Open Library as backup) turns the words into a list of editions, each with its ISBN-13 and the lowest price already known.
+1. **Search** (`/?q=calculus stewart`): the catalog (Google Books, with Open Library as backup) turns the words into a list of editions, each with its ISBN-13. The page appears right away with any prices already stored, then fills in every edition's current lowest price by itself, three editions at a time (it calls `/api/prices/<isbn>?preview=1`, which checks stale prices but doesn't count as a visit for the scheduled refresh).
 2. **Book page** (`/book/9780547928227`): shows every store's price for that edition, cheapest first, with "Prices checked ... ago". If the stored prices are older than `refresh_after_minutes`, or the book has never been checked, every store is checked **at the same time** before the page loads, within `search_time_budget_seconds`. A store that is slower than that is skipped for this visit.
 3. **Filters are part of the search.** The search bar has a condition (new/used) and maximum-price filter that apply as soon as they change, with no separate Filter button. They narrow the "lowest known price" on the results page, carry over to the edition's price page, and stay set when you search again. The max-price filter runs through PriceSort's `fetchPrice`.
 4. **Scheduled refresh**: books people look at are re-checked when their prices get old, most-viewed first, so popular books are already fresh when someone asks.
@@ -100,6 +100,7 @@ Settings (environment variables):
 
 ## Deploying (Render)
 
+- Gunicorn runs with 8 threads (`Dockerfile`, `Procfile`) so the search page's parallel price checks don't wait in line behind each other.
 - The free Render web service **wipes its disk on every deploy and sleeps when idle**, so the SQLite database starts empty after each deploy. The site still works (prices are checked on first visit), but history is lost. For a permanent database, move to hosted PostgreSQL; all database code is in `ListingRepository`, so nothing else changes.
 - Set `BOOKAID_BACKGROUND_REFRESH=true` on the web service for scheduled refreshes. A separate Render cron job can't share the web service's SQLite file; it would need PostgreSQL too.
 - Put the Google Books and eBay keys in Render's environment settings, never in the repo.
