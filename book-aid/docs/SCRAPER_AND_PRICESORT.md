@@ -52,7 +52,7 @@ The sources are chosen ahead of time, in `scraper/stores.json` plus the API sour
 |---|---|---|
 | Google Books API | new (Google Play ebooks) | **On.** Official API. Works without a key, but keyless requests share one quota with the whole internet and often get HTTP 429, so set a free `GOOGLE_BOOKS_API_KEY` |
 | eBay Browse API | used and new, from many sellers | **On when keys are set.** Free eBay developer account; set `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` as environment variables or Render/GitHub secrets |
-| Bookshop.org | new | **On.** Verified; terms reviewed by the team |
+| Bookshop.org | new | **Off:** terms reviewed, but it blocks the scraper with HTTP 403 (bot protection) |
 | AbeBooks | used and new (lowest of each) | **On.** Verified; terms reviewed by the team |
 | eCampus | used and new (rentals skipped) | **On.** Verified; terms reviewed by the team |
 | Barnes & Noble | new, every format | **On.** Verified; terms reviewed by the team |
@@ -72,7 +72,9 @@ Stores that blocked automated requests outright (HTTP 403) or disallowed the pag
 - `Offer` and `AggregateOffer` (`price` or `lowPrice`), prices written as numbers or text like `"$13.67"`.
 - `itemCondition` → new / used / unknown.
 - The ISBN from the offer first, then the product, in any of `gtin13`, `isbn`, `gtin` or `sku`. Offers for **other editions** on the same page are dropped.
-- Skipped: other currencies, out-of-stock offers, rentals, negative or nonsense prices, and links that aren't `http(s)`.
+- Skipped: other currencies, out-of-stock offers, rentals and time-limited digital access, negative or nonsense prices, and links that aren't `http(s)`.
+- "Marketplace" offers (many sellers, any condition) are kept with condition "unknown", whatever the page claims.
+- The same offer listed twice (same seller, price, condition and link) counts once, even if the page gives it two titles.
 
 ## Running it
 

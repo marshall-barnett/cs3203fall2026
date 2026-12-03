@@ -84,8 +84,18 @@ def test_same_offer_in_two_blocks_counts_once():
     assert summary(store_lookup("store_aggregate.html")) == [(7.24, USED), (12.74, NEW)]
 
 
-def test_rentals_are_skipped_and_dollar_signs_are_read():
-    assert summary(store_lookup("store_rentals.html")) == [(13.67, USED), (18.97, NEW)]
+def test_rentals_and_digital_access_are_skipped_and_dollar_signs_are_read():
+    assert summary(store_lookup("store_rentals.html")) == [(2.82, UNKNOWN), (13.67, USED), (18.97, NEW)]
+
+
+def test_marketplace_offers_are_kept_with_unknown_condition():
+    marketplace = [listing for listing in store_lookup("store_rentals.html") if listing.price == 2.82]
+    assert [listing.condition for listing in marketplace] == [UNKNOWN]
+
+
+def test_same_offer_with_a_different_page_title_counts_once():
+    prices = [listing.price for listing in store_lookup("store_product_group.html")]
+    assert prices.count(15.75) == 1
 
 
 def test_isbn_in_sku_is_matched_and_other_formats_are_dropped():

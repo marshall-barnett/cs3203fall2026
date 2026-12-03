@@ -24,9 +24,9 @@ def test_thriftbooks_stays_disabled_because_its_terms_forbid_scraping():
     assert "ThriftBooks" not in names
 
 
-def test_the_four_reviewed_stores_are_enabled():
+def test_the_reviewed_stores_that_allow_the_scraper_are_enabled():
     names = {store["name"] for store in load_stores(STORES_FILE)}
-    assert names == {"Bookshop.org", "AbeBooks", "eCampus", "Barnes & Noble"}
+    assert names == {"AbeBooks", "eCampus", "Barnes & Noble"}  # Bookshop.org blocks the scraper (HTTP 403)
 
 
 def test_only_enabled_stores_are_used(tmp_path):

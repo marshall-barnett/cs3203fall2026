@@ -2,9 +2,9 @@
   {
     "name": "Bookshop.org",
     "isbn_url": "https://bookshop.org/book/{isbn}",
-    "enabled": true,
+    "enabled": false,
     "copies": "new",
-    "checked": "2026-12-03: robots.txt allows /book/ and /p/books/; page has schema.org Book + Offer (USD, NewCondition); robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed",
+    "checked": "2026-12-03: robots.txt allows /book/ and /p/books/; page has schema.org Book + Offer (USD, NewCondition); robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed; 2026-12-03 live test: answers the scraper with HTTP 403 (bot protection), so it is off",
     "terms": "Reviewed by the team on 2026-12-03: no rule against automated price lookups found."
   },
   {
