@@ -130,7 +130,8 @@ class PoliteFetcher:
         try:
             response = make_request()
         except requests.RequestException as error:
-            raise FetchError(f"Request to {host} failed: {error}") from error
+            # Name the error type only: the full message can include the URL, and URLs can hold API keys.
+            raise FetchError(f"Request to {host} failed: {type(error).__name__}") from error
         if not response.ok:
             raise HttpStatusError(host, response.status_code)
         return self._read_limited(response)

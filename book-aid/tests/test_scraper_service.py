@@ -210,14 +210,23 @@ def test_refresh_due_skips_fresh_books(repository, policy):
     assert service.refresh_due() == 0
 
 
-def test_source_names_and_cheapest_price(repository, policy):
-    service = make_service(repository, policy, [StubSource("A", [4.0]), StubSource("B", [3.0])])
+def test_source_names_and_stored_prices(repository, policy):
+    sources = [StubSource("A", [4.0]), StubSource("B", [3.0])]
+    service = make_service(repository, policy, sources)
+    assert service.stored_prices(HOBBIT.isbn) == []
     service.prices_for(HOBBIT.isbn)
     assert service.source_names == ["A", "B"]
-    assert service.cheapest_price(HOBBIT.isbn) == 3.0
+    assert prices(service.stored_prices(HOBBIT.isbn)) == [3.0, 4.0]
+    assert sources[0].lookups == [HOBBIT.isbn]  # stored_prices itself never checks stores
 
 
 def _far_future():
     from datetime import datetime, timezone
 
     return datetime(2100, 1, 1, tzinfo=timezone.utc)
+
+
+def test_preview_checks_are_not_counted_for_the_scheduled_refresh(repository, policy):
+    service = make_service(repository, replace(policy, refresh_after_minutes=0), [StubSource("A", [1.0])])
+    service.prices_for(HOBBIT.isbn, count_visit=False)
+    assert repository.books_to_refresh(checked_before=_far_future(), limit=5) == []

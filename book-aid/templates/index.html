@@ -5,16 +5,54 @@
   {% elif q and editions %}
     <p class="muted">Pick an edition to see its prices. Different editions have different ISBNs and prices.</p>
     <table>
-      <tr><th>Title</th><th>Author</th><th>ISBN</th><th class="price">Lowest known price</th></tr>
+      <tr><th>Title</th><th>Author</th><th>ISBN</th><th class="price">Lowest price</th></tr>
       {% for edition in editions %}
-        <tr>
+        <tr data-prices-url="{{ edition.prices_url }}">
           <td><a href="{{ edition.url }}">{{ edition.title or edition.isbn }}</a></td>
           <td>{{ edition.author }}</td>
           <td>{{ edition.isbn }}</td>
-          <td class="price">{{ "$%.2f"|format(edition.cheapest_price) if edition.cheapest_price is not none else "check prices" }}</td>
+          <td class="price" data-price>
+            {% if edition.cheapest_price is not none %}${{ "%.2f"|format(edition.cheapest_price) }}
+            {% elif edition.has_prices %}<span class="muted">none match filters</span>
+            {% else %}check prices{% endif %}
+          </td>
         </tr>
       {% endfor %}
     </table>
+    <p class="muted" id="price-status"></p>
+    <script>
+      // Fill in each edition's current lowest price after the page loads.
+      // A few editions are checked at a time so the server isn't flooded.
+      const PARALLEL_CHECKS = 3;
+      const rows = [...document.querySelectorAll("tr[data-prices-url]")];
+      const status = document.getElementById("price-status");
+      let remaining = rows.length;
+
+      function describe(data) {
+        if (data.listings.length) return "$" + data.listings[0].price.toFixed(2);
+        return data.unfiltered_count ? "none match filters" : "no prices found";
+      }
+
+      async function fill(row) {
+        const cell = row.querySelector("[data-price]");
+        cell.textContent = "checking\u2026";
+        try {
+          const response = await fetch(row.dataset.pricesUrl);
+          cell.textContent = response.ok ? describe(await response.json()) : "couldn't check";
+        } catch {
+          cell.textContent = "couldn't check";
+        }
+        remaining -= 1;
+        status.textContent = remaining ? `Checking prices\u2026 ${remaining} left` : "";
+      }
+
+      async function worker() {
+        while (rows.length) await fill(rows.shift());
+      }
+
+      status.textContent = `Checking prices\u2026 ${remaining} left`;
+      for (let i = 0; i < PARALLEL_CHECKS; i++) worker();
+    </script>
   {% elif q %}
     <p>No books found for "{{ q }}".</p>
   {% endif %}

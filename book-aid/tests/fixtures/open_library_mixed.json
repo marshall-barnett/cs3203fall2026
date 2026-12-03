@@ -1,0 +1,12 @@
+{"docs": [
+  {"title": "The Hobbit", "author_name": ["J.R.R. Tolkien"], "language": ["ger", "eng"],
+   "isbn": ["9783423202770", "9780547928227"]},
+  {"title": "Der kleine Hobbit", "author_name": ["J.R.R. Tolkien"], "language": ["ger"], "isbn": ["9783423202770"]},
+  {"title": "The Hobbit", "author_name": ["J.R.R. Tolkien"], "language": ["eng", "spa"],
+   "isbn": ["9788445073803", "9780261103344"],
+   "editions": {"docs": [{"isbn": ["0618260307"], "language": ["eng"]}]}},
+  {"title": "El Hobbit", "author_name": ["J.R.R. Tolkien"],
+   "isbn": ["9788445073803"],
+   "editions": {"docs": [{"isbn": ["9788445073803"], "language": ["spa"]}]}},
+  {"title": "Unknown Language Book", "author_name": ["Someone"], "isbn": ["9783423202770"]}
+]}

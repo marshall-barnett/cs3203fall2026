@@ -6,11 +6,12 @@ store (robots.txt, page data, terms of use) so the team can review it.
 """
 
 import json
+import os
 from pathlib import Path
 
 from scraper.ebay import EbaySource, credentials_from_environment
 from scraper.fetcher import PoliteFetcher
-from scraper.google_books import GoogleBooksSource
+from scraper.google_books import GoogleBooksSource, api_key_from_environment
 from scraper.structured_data import StoreSource
 from security_settings import SecurityPolicy
 
@@ -29,9 +30,10 @@ def load_stores(path: Path = STORES_FILE) -> list[dict]:
 
 
 def build_sources(fetcher: PoliteFetcher, policy: SecurityPolicy, path: Path = STORES_FILE, env=None) -> list:
-    """Google Books, eBay (when its keys are set) and every enabled store."""
-    sources = [GoogleBooksSource(fetcher, policy)]
-    credentials = credentials_from_environment() if env is None else credentials_from_environment(env)
+    """Google Books (with its key if set), eBay (when its keys are set) and every enabled store."""
+    env = os.environ if env is None else env
+    sources = [GoogleBooksSource(fetcher, policy, api_key_from_environment(env))]
+    credentials = credentials_from_environment(env)
     if credentials:
         sources.append(EbaySource(fetcher, policy, credentials))
     for store in load_stores(path):
