@@ -1,43 +1,142 @@
-"""Runs a search across every book source and stores the results.
+"""Finds books and keeps their prices up to date across every store.
 
-One failing site never stops the search: its error is logged and the other
-sources still return their listings. This is the reliability behaviour from
-the scraping component's SLA (99% monthly availability).
+How a visit works:
+  1. find_books("calculus stewart") asks the catalog which editions match.
+  2. prices_for(isbn) returns the stored prices for one edition. If they are
+     older than the policy's refresh_after_minutes (or there are none yet), it
+     first checks every store at the same time, within the policy's time budget.
+  3. refresh_due() re-checks the most-viewed books whose prices are getting
+     old; run it on a schedule so popular books are fresh before anyone asks.
+
+One failing store never stops a check: its error is logged, its old prices are
+kept, and the other stores' new prices are saved. This is the reliability
+behaviour from the scraping component's SLA (99% monthly availability).
 """
 
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as BudgetExceeded
+from datetime import timedelta
 
-from database import ListingRepository
-from listing import Listing, sort_by_price
+from database import ListingRepository, now_utc
+from isbn import normalize_isbn
+from listing import BookRef, Listing
 from scraper.fetcher import FetchError
 from security_settings import SecurityPolicy
 from validation import validate_keyword
 
 log = logging.getLogger(__name__)
 
-# Errors a source may raise when a site is down, blocks us or sends bad data.
+# Errors a store may raise when it is down, blocks us or sends bad data.
 SOURCE_ERRORS = (FetchError, ValueError, KeyError, TypeError)
 
 
-class BookScraper:
-    """Searches all sources for a keyword and saves what it finds."""
-
-    def __init__(self, sources, repository: ListingRepository, policy: SecurityPolicy):
+class PriceService:
+    def __init__(self, catalog, sources, repository: ListingRepository, policy: SecurityPolicy):
+        self._catalog = catalog
         self._sources = list(sources)
         self._repository = repository
         self._policy = policy
 
-    def search(self, query: str) -> list[Listing]:
-        """Scrape every source, store the listings, and return them cheapest first."""
-        query = validate_keyword(query, self._policy)
-        listings = [listing for source in self._sources for listing in self._search_one(source, query)]
-        self._repository.save(listings)
-        return sort_by_price(listings)
+    @property
+    def source_names(self) -> list[str]:
+        return [source.name for source in self._sources]
 
-    def _search_one(self, source, query: str) -> list[Listing]:
+    def find_books(self, query: str) -> list[BookRef]:
+        """Editions matching what the user typed, remembered for later."""
+        books = self._catalog.find(validate_keyword(query, self._policy))
+        for book in books:
+            self._repository.save_book(book)
+        return books
+
+    def book(self, isbn: str) -> BookRef:
+        """The stored edition, or a bare one with just the ISBN."""
+        isbn = _checked_isbn(isbn)
+        return self._repository.book(isbn) or BookRef(isbn)
+
+    def prices_for(self, isbn: str, force_refresh: bool = False) -> list[Listing]:
+        """Current prices for one edition, cheapest first, checking stores if they are stale."""
+        book = self.book(isbn)
+        self._repository.save_book(book)
+        self._repository.record_request(book.isbn)
+        if force_refresh or self.is_stale(book.isbn):
+            self.refresh(book)
+        return self._repository.listings_for(book.isbn)
+
+    def cheapest_price(self, isbn: str) -> float | None:
+        return self._repository.cheapest_price(isbn)
+
+    def last_checked_at(self, isbn: str):
+        return self._repository.last_checked_at(isbn)
+
+    def is_stale(self, isbn: str) -> bool:
+        checked = self._repository.last_checked_at(isbn)
+        return checked is None or now_utc() - checked > self._max_age()
+
+    def refresh(self, book: BookRef) -> None:
+        """Check every store for this edition and save what each one shows now."""
+        results = self._check_all_sources(book)
+        for source_name, listings in results.items():
+            self._repository.replace_listings(book.isbn, source_name, listings)
+        self._repository.save_book(_with_details(book, results))
+        self._repository.mark_checked(book.isbn)
+
+    def refresh_due(self) -> int:
+        """Re-check the most-viewed books with old prices. Returns how many were checked."""
+        books = self._repository.books_to_refresh(now_utc() - self._max_age(), self._policy.refresh_batch_size)
+        for book in books:
+            self.refresh(book)
+        return len(books)
+
+    def _max_age(self) -> timedelta:
+        return timedelta(minutes=self._policy.refresh_after_minutes)
+
+    def _check_all_sources(self, book: BookRef) -> dict[str, list[Listing]]:
+        """{store name: listings} for every store that answered in time."""
+        pool = ThreadPoolExecutor(max_workers=self._policy.max_parallel_requests)
+        futures = {pool.submit(source.lookup, book): source for source in self._sources}
         try:
-            found = source.search(query)
-        except SOURCE_ERRORS as error:
-            log.warning("Skipping %s: %s", source.name, error)
-            return []
-        return found[: self._policy.max_results_per_source]
+            return self._collect(futures)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)  # don't let a slow store hold up the page
+
+    def _collect(self, futures: dict) -> dict[str, list[Listing]]:
+        results = {}
+        try:
+            for future in as_completed(futures, timeout=self._policy.search_time_budget_seconds):
+                self._keep_result(results, futures[future], future)
+        except BudgetExceeded:
+            pending = [futures[future].name for future in futures if not future.done()]
+            log.warning("Time budget reached; skipped stores still answering: %s", ", ".join(pending))
+        return results
+
+    def _keep_result(self, results: dict, source, future) -> None:
+        listings = _result_or_none(future, source)
+        if listings is not None:
+            results[source.name] = listings[: self._policy.max_results_per_source]
+
+
+def _result_or_none(future, source) -> list[Listing] | None:
+    try:
+        return future.result()
+    except SOURCE_ERRORS as error:
+        log.warning("Skipping %s: %s", source.name, error)
+        return None
+
+
+def _with_details(book: BookRef, results: dict[str, list[Listing]]) -> BookRef:
+    """Fill in a missing title/author from the first store listing that has one."""
+    named = None if book.title else _first_named(results)
+    return BookRef(book.isbn, named.title, named.author) if named else book
+
+
+def _first_named(results: dict[str, list[Listing]]) -> Listing | None:
+    listings = (listing for found in results.values() for listing in found)
+    return next((listing for listing in listings if listing.title), None)
+
+
+def _checked_isbn(isbn: str) -> str:
+    normalized = normalize_isbn(isbn)
+    if normalized is None:
+        raise ValueError(f"{isbn!r} is not a valid ISBN")
+    return normalized

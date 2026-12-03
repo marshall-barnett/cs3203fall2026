@@ -1,62 +1,73 @@
-"""Unit tests for the Google Books source (scraper/google_books.py)."""
+"""Unit tests for the Google Books source and helpers (scraper/google_books.py)."""
 
 import json
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from fakes import FakeFetcher, fixture_text
+from fakes import HOBBIT, FakeFetcher, fixture_text
 
-from listing import NEW
+from listing import NEW, BookRef
 from scraper.fetcher import FetchError
-from scraper.google_books import GoogleBooksSource
+from scraper.google_books import GoogleBooksSource, search_volumes, volume_to_book
 
 
 @pytest.fixture
 def source(policy):
-    return GoogleBooksSource(FakeFetcher({"any": fixture_text("google_books.json")}), policy)
+    return GoogleBooksSource(FakeFetcher({"any": fixture_text("google_hobbit.json")}), policy)
 
 
-def test_only_books_for_sale_in_dollars_are_kept(source):
-    assert [listing.title for listing in source.search("dune")] == ["Dune"]
+def test_lookup_keeps_only_the_requested_isbn(source):
+    assert [(listing.isbn, listing.price) for listing in source.lookup(HOBBIT)] == [("9780547928227", 8.99)]
 
 
-def test_listing_fields_are_filled_in(source):
-    listing = source.search("dune")[0]
-    expected = ("Frank Herbert", "9780441172719", 9.99, NEW)
-    assert (listing.author, listing.isbn, listing.price, listing.condition) == expected
+def test_lookup_fills_in_listing_fields(source):
+    listing = source.lookup(HOBBIT)[0]
+    assert (listing.title, listing.author, listing.condition, listing.source) == (
+        "The Hobbit",
+        "J.R.R. Tolkien",
+        NEW,
+        "Google Books",
+    )
     assert listing.url.startswith("https://play.google.com/")
 
 
-def test_search_url_uses_query_and_policy_result_limit(policy):
-    fetcher = FakeFetcher({"any": "{}"})
-    GoogleBooksSource(fetcher, policy).search("calculus 2")
+def test_lookup_searches_by_isbn_as_an_official_api(policy):
+    fetcher = FakeFetcher()
+    GoogleBooksSource(fetcher, policy).lookup(HOBBIT)
     params = parse_qs(urlsplit(fetcher.urls[0]).query)
-    assert params["q"] == ["calculus 2"]
+    assert params["q"] == ["isbn:9780547928227"]
     assert params["maxResults"] == [str(policy.max_results_per_source)]
+    assert fetcher.calls[0]["official"] is True
 
 
-def test_google_books_is_called_as_an_official_api(policy):
-    fetcher = FakeFetcher({"any": "{}"})
-    GoogleBooksSource(fetcher, policy).search("dune")
-    assert fetcher.official_api_calls == [True]
-
-
-def test_no_results_gives_empty_list(policy):
-    assert GoogleBooksSource(FakeFetcher({"any": "{}"}), policy).search("zzzxqv") == []
-
-
-def test_isbn_10_is_used_when_there_is_no_isbn_13(policy):
-    item = json.loads(fixture_text("google_books.json"))["items"][0]
-    item["volumeInfo"]["industryIdentifiers"] = [{"type": "ISBN_10", "identifier": "0441172717"}]
-    fetcher = FakeFetcher({"any": json.dumps({"items": [item]})})
-    assert GoogleBooksSource(fetcher, policy).search("dune")[0].isbn == "0441172717"
+def test_items_not_for_sale_or_not_in_dollars_are_skipped(policy):
+    items = json.loads(fixture_text("google_books.json"))["items"]
+    fetcher = FakeFetcher({"any": json.dumps({"items": items})})
+    dune = BookRef("9780441172719", "Dune")
+    assert [listing.price for listing in GoogleBooksSource(fetcher, policy).lookup(dune)] == [9.99]
 
 
 def test_bad_json_raises_value_error(policy):
     with pytest.raises(ValueError):
-        GoogleBooksSource(FakeFetcher({"any": "<html>not json</html>"}), policy).search("dune")
+        GoogleBooksSource(FakeFetcher({"any": "<html>not json</html>"}), policy).lookup(HOBBIT)
 
 
 def test_download_errors_are_passed_on(policy):
     with pytest.raises(FetchError):
-        GoogleBooksSource(FakeFetcher(error=FetchError("down")), policy).search("dune")
+        GoogleBooksSource(FakeFetcher(error=FetchError("down")), policy).lookup(HOBBIT)
+
+
+def test_search_volumes_returns_raw_items():
+    fetcher = FakeFetcher({"any": fixture_text("google_books.json")})
+    assert len(search_volumes(fetcher, "dune", 5)) == 3
+
+
+def test_volume_to_book_prefers_first_valid_isbn_as_isbn13():
+    item = {
+        "volumeInfo": {"title": "Dune", "industryIdentifiers": [{"identifier": "bad"}, {"identifier": "0441172717"}]}
+    }
+    assert volume_to_book(item) == BookRef("9780441172719", "Dune", "")
+
+
+def test_volume_without_isbn_gives_none():
+    assert volume_to_book({"volumeInfo": {"title": "Pamphlet"}}) is None

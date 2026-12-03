@@ -159,6 +159,57 @@ def test_network_errors_become_fetch_errors(policy):
         fetcher.get_text(PAGE)
 
 
+def test_extra_headers_are_sent(policy):
+    fetcher, session = make_fetcher(replace(policy, respect_robots_txt=False), {PAGE: FakeResponse("ok")})
+    fetcher.get_text(PAGE, headers={"Authorization": "Bearer x"})
+    assert session.calls[0]["headers"] == {"Authorization": "Bearer x"}
+
+
+def test_post_form_sends_data_with_policy_timeout_and_skips_robots(policy):
+    token_url = "https://api.example/token"
+    fetcher, session = make_fetcher(policy, {token_url: FakeResponse('{"access_token": "t"}')})
+    assert fetcher.post_form(token_url, data={"grant_type": "client_credentials"}) == '{"access_token": "t"}'
+    assert [(call["method"], call["url"]) for call in session.calls] == [("POST", token_url)]
+    assert session.calls[0]["timeout"] == policy.request_timeout_seconds
+
+
+def test_post_form_refuses_unsafe_urls(policy):
+    fetcher, _ = make_fetcher(policy, {})
+    with pytest.raises(UnsafeUrlError):
+        fetcher.post_form("file:///etc/passwd", data={})
+
+
+def test_different_sites_do_not_wait_for_each_other(policy):
+    clock = FakeClock()
+    other = "https://other.example/page"
+    routes = {PAGE: FakeResponse("a"), other: FakeResponse("b")}
+    fetcher, _ = make_fetcher(replace(policy, respect_robots_txt=False), routes, clock)
+    fetcher.get_text(PAGE)
+    fetcher.get_text(other)
+    assert clock.slept == []
+
+
+def test_parallel_requests_to_one_site_are_still_spaced_out(policy):
+    import threading
+
+    clock = FakeClock()
+    lock = threading.Lock()
+
+    def locked_sleep(seconds):
+        with lock:
+            clock.sleep(seconds)
+
+    session = FakeSession({PAGE: FakeResponse("ok")})
+    fetcher = PoliteFetcher(replace(policy, respect_robots_txt=False), session=session, clock=clock, sleep=locked_sleep)
+    threads = [threading.Thread(target=fetcher.get_text, args=(PAGE,)) for _ in range(3)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=2)
+    assert len(session.calls) == 3
+    assert len(clock.slept) == 2  # every request after the first waited its turn
+
+
 def test_default_session_uses_policy_user_agent_and_redirect_limit(policy):
     session = PoliteFetcher(policy)._session
     assert session.headers["User-Agent"] == policy.user_agent

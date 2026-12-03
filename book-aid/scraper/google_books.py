@@ -1,13 +1,17 @@
-"""Book source: the free Google Books API (no key needed).
+"""Google Books API (free, no key needed).
 
-Gives new copies sold through Google Play Books, with prices in US dollars.
+Used two ways:
+  * BookCatalog asks it which editions match what the user typed.
+  * GoogleBooksSource asks it for the Google Play Books price of one ISBN.
+
 Using an official API, where one exists, is preferred over scraping HTML.
 """
 
 import json
 from urllib.parse import urlencode
 
-from listing import NEW, Listing
+from isbn import normalize_isbn
+from listing import NEW, BookRef, Listing, safe_link
 from scraper.fetcher import PoliteFetcher
 from security_settings import SecurityPolicy
 
@@ -17,7 +21,23 @@ SELLER_NAME = "Google Play Books"
 FOR_SALE = "FOR_SALE"
 CURRENCY = "USD"
 COUNTRY = "US"
-ISBN_TYPES = ("ISBN_13", "ISBN_10")
+ISBN_QUERY_PREFIX = "isbn:"
+
+
+def search_volumes(fetcher: PoliteFetcher, query: str, max_results: int) -> list[dict]:
+    """Raw volume results for a query. Raises FetchError or ValueError on failure."""
+    params = {"q": query, "maxResults": max_results, "country": COUNTRY}
+    text = fetcher.get_text(f"{API_URL}?{urlencode(params)}", is_official_api=True)
+    return json.loads(text).get("items", [])
+
+
+def volume_to_book(item: dict) -> BookRef | None:
+    """The edition a volume describes, or None if it has no valid ISBN."""
+    info = item.get("volumeInfo", {})
+    isbn = _volume_isbn(info.get("industryIdentifiers", []))
+    if isbn is None:
+        return None
+    return BookRef(isbn=isbn, title=info.get("title", "").strip(), author=", ".join(info.get("authors", [])))
 
 
 class GoogleBooksSource:
@@ -27,38 +47,42 @@ class GoogleBooksSource:
         self._fetcher = fetcher
         self._policy = policy
 
-    def search(self, query: str) -> list[Listing]:
-        """Listings for books matching the query. Raises FetchError or ValueError on failure."""
-        text = self._fetcher.get_text(self._search_url(query), is_official_api=True)
-        items = json.loads(text).get("items", [])
-        listings = (_to_listing(item) for item in items)
+    def lookup(self, book: BookRef) -> list[Listing]:
+        """The Google Play Books price for this ISBN, if it is for sale in dollars."""
+        items = search_volumes(self._fetcher, ISBN_QUERY_PREFIX + book.isbn, self._policy.max_results_per_source)
+        listings = (_to_listing(item, book) for item in items)
         return [listing for listing in listings if listing is not None]
 
-    def _search_url(self, query: str) -> str:
-        params = {"q": query, "maxResults": self._policy.max_results_per_source, "country": COUNTRY}
-        return f"{API_URL}?{urlencode(params)}"
 
-
-def _to_listing(item: dict) -> Listing | None:
-    """Turn one API result into a Listing, or None if it isn't for sale in dollars."""
-    sale = item.get("saleInfo", {})
-    price = sale.get("retailPrice", {})
-    if sale.get("saleability") != FOR_SALE or price.get("currencyCode") != CURRENCY:
+def _to_listing(item: dict, book: BookRef) -> Listing | None:
+    price = _dollar_price(item.get("saleInfo", {}))
+    found = volume_to_book(item)
+    if price is None or not _same_edition(found, book):
         return None
-    info = item.get("volumeInfo", {})
     return Listing(
-        title=info.get("title", "").strip(),
-        author=", ".join(info.get("authors", [])),
-        isbn=_isbn(info.get("industryIdentifiers", [])),
+        title=found.title or book.title,
+        author=found.author or book.author,
+        isbn=book.isbn,
         seller=SELLER_NAME,
-        price=float(price["amount"]),
+        price=price,
         condition=NEW,
-        url=sale.get("buyLink", ""),
+        url=safe_link(item.get("saleInfo", {}).get("buyLink", "")),
         source=SOURCE_NAME,
     )
 
 
-def _isbn(identifiers: list[dict]) -> str:
-    """The ISBN-13 if there is one, otherwise the ISBN-10, otherwise ''."""
-    by_type = {entry.get("type"): entry.get("identifier", "") for entry in identifiers}
-    return next((by_type[kind] for kind in ISBN_TYPES if kind in by_type), "")
+def _dollar_price(sale: dict) -> float | None:
+    """The retail price if the volume is for sale in US dollars."""
+    price = sale.get("retailPrice", {})
+    on_sale_in_dollars = sale.get("saleability") == FOR_SALE and price.get("currencyCode") == CURRENCY
+    return float(price["amount"]) if on_sale_in_dollars else None
+
+
+def _same_edition(found: BookRef | None, book: BookRef) -> bool:
+    return found is not None and found.isbn == book.isbn
+
+
+def _volume_isbn(identifiers: list[dict]) -> str | None:
+    """The first identifier that is a valid ISBN, as ISBN-13."""
+    candidates = (normalize_isbn(entry.get("identifier")) for entry in identifiers)
+    return next((isbn for isbn in candidates if isbn), None)

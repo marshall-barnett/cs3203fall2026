@@ -1,37 +1,52 @@
-"""Unit tests for building the source list from stores.json (scraper/stores.py)."""
+"""Unit tests for the store registry (scraper/stores.py)."""
 
 import pytest
 from fakes import FakeFetcher, write_json
 
+from scraper.ebay import EbaySource
 from scraper.google_books import GoogleBooksSource
 from scraper.stores import STORES_FILE, build_sources, load_stores
-from scraper.structured_data import StructuredDataSource
+from scraper.structured_data import StoreSource
+
+ON = {"name": "On", "isbn_url": "https://a.example/isbn/{isbn}", "enabled": True}
 
 
-def test_shipped_stores_file_loads():
+def test_shipped_stores_file_loads_and_every_entry_has_an_isbn_url():
+    import json
+
+    entries = json.loads(STORES_FILE.read_text(encoding="utf-8"))
+    assert entries and all("{isbn}" in entry["isbn_url"] for entry in entries)
     assert isinstance(load_stores(STORES_FILE), list)
 
 
+def test_thriftbooks_stays_disabled_because_its_terms_forbid_scraping():
+    names = [store["name"] for store in load_stores(STORES_FILE)]
+    assert "ThriftBooks" not in names
+
+
 def test_only_enabled_stores_are_used(tmp_path):
-    path = write_json(
-        tmp_path / "stores.json",
-        [
-            {"name": "On", "search_url": "https://a.example/?q={query}", "enabled": True},
-            {"name": "Off", "search_url": "https://b.example/?q={query}", "enabled": False},
-            {"name": "Unset", "search_url": "https://c.example/?q={query}"},
-        ],
-    )
+    off = {**ON, "name": "Off", "enabled": False}
+    unset = {key: value for key, value in ON.items() if key != "enabled"}
+    path = write_json(tmp_path / "stores.json", [ON, off, unset])
     assert [store["name"] for store in load_stores(path)] == ["On"]
 
 
-def test_store_without_query_placeholder_is_refused(tmp_path):
-    path = write_json(tmp_path / "stores.json", [{"name": "Bad", "search_url": "https://a.example/", "enabled": True}])
+def test_store_without_isbn_placeholder_is_refused(tmp_path):
+    path = write_json(tmp_path / "stores.json", [{**ON, "isbn_url": "https://a.example/"}])
     with pytest.raises(ValueError):
         load_stores(path)
 
 
-def test_sources_are_google_books_plus_enabled_stores(tmp_path, policy):
-    store = {"name": "On", "search_url": "https://a.example/?q={query}", "enabled": True}
-    path = write_json(tmp_path / "stores.json", [store])
-    sources = build_sources(FakeFetcher(), policy, path)
-    assert [type(source) for source in sources] == [GoogleBooksSource, StructuredDataSource]
+def test_sources_without_ebay_keys(tmp_path, policy):
+    path = write_json(tmp_path / "stores.json", [ON])
+    sources = build_sources(FakeFetcher(), policy, path, env={})
+    assert [type(source) for source in sources] == [GoogleBooksSource, StoreSource]
+
+
+def test_ebay_is_added_when_its_keys_are_set(tmp_path, policy):
+    path = write_json(tmp_path / "stores.json", [])
+    env = {"EBAY_CLIENT_ID": "id", "EBAY_CLIENT_SECRET": "secret"}
+    assert [type(source) for source in build_sources(FakeFetcher(), policy, path, env=env)] == [
+        GoogleBooksSource,
+        EbaySource,
+    ]

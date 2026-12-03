@@ -1,33 +1,52 @@
-"""End-to-end test: search a store, save to SQLite, then sort with PriceSort.
-
-Only the network is faked; every other piece is the real code.
-"""
+"""End-to-end test: catalog -> stores -> SQLite -> website, with only the network faked."""
 
 from dataclasses import replace
 
 from fakes import FakeResponse, FakeSession, fixture_text
 
+from app import create_app
 from database import ListingRepository
 from price_sort import from_database
+from scraper.catalog import BookCatalog
 from scraper.fetcher import PoliteFetcher
-from scraper.service import BookScraper
-from scraper.structured_data import StructuredDataSource
+from scraper.google_books import GoogleBooksSource
+from scraper.service import PriceService
+from scraper.structured_data import StoreSource
 
-SEARCH_URL = "https://bookstore.example/search?q={query}"
+GOOGLE_SEARCH = "https://www.googleapis.com/books/v1/volumes?q=the+hobbit&maxResults=10&country=US"
+GOOGLE_ISBN = "https://www.googleapis.com/books/v1/volumes?q=isbn%3A9780547928227&maxResults=20&country=US"
+STORE_ROBOTS = "https://store.example/robots.txt"
+STORE_PAGE = "https://store.example/isbn/9780547928227"
 
 
-def test_scraped_listings_are_stored_and_sortable(tmp_path, policy):
+def build(tmp_path, policy):
     session = FakeSession(
         {
-            "https://bookstore.example/robots.txt": FakeResponse("User-agent: *\nAllow: /"),
-            "https://bookstore.example/search?q=books": FakeResponse(fixture_text("store_search.html")),
+            GOOGLE_SEARCH: FakeResponse(fixture_text("google_hobbit.json")),
+            GOOGLE_ISBN: FakeResponse(fixture_text("google_hobbit.json")),
+            STORE_ROBOTS: FakeResponse("User-agent: *\nAllow: /"),
+            STORE_PAGE: FakeResponse(fixture_text("store_work_page.html")),
         }
     )
-    fetcher = PoliteFetcher(replace(policy, min_seconds_between_requests=1), session=session, sleep=lambda _: None)
+    fetcher = PoliteFetcher(policy, session=session, sleep=lambda _: None)
     repository = ListingRepository(tmp_path / "books.db")
-    source = StructuredDataSource("Example Bookstore", SEARCH_URL, fetcher, policy.max_results_per_source)
+    sources = [
+        GoogleBooksSource(fetcher, policy),
+        StoreSource("Example Store", "https://store.example/isbn/{isbn}", fetcher, 20),
+    ]
+    return PriceService(BookCatalog(fetcher, policy), sources, repository, policy), repository, session
 
-    BookScraper([source], repository, policy).search("books")
 
-    cheapest = from_database(repository).fetchPrice(15.0)
-    assert [(listing.title, listing.price) for listing in cheapest] == [("The Hobbit", 7.25), ("The Hobbit", 10.99)]
+def test_search_then_book_page_shows_prices_from_every_store(tmp_path, policy):
+    service, repository, session = build(tmp_path, replace(policy, max_editions_per_search=10))
+    client = create_app(service).test_client()
+
+    search_page = client.get("/?q=the hobbit").get_data(as_text=True)
+    book_page = client.get("/book/9780547928227").get_data(as_text=True)
+
+    assert "/book/9780547928227" in search_page
+    for price in ("$8.99", "$16.69", "$22.29"):
+        assert price in book_page
+    assert book_page.index("$8.99") < book_page.index("$16.69")
+    assert from_database(repository).fetchPrice(10.0)[0].seller == "Google Play Books"
+    assert STORE_ROBOTS in [call["url"] for call in session.calls]

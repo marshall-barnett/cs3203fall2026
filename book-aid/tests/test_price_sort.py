@@ -10,6 +10,7 @@ import sys
 import pytest
 
 from database import ListingRepository
+from listing import BookRef
 from price_sort import PriceSorting, from_database
 
 
@@ -99,5 +100,7 @@ def test_fetch_title_keyword_edge_no_matching_titles(sorter):
 
 def test_from_database_sorts_what_the_scraper_stored(tmp_path, sample_listings):
     repository = ListingRepository(tmp_path / "books.db")
-    repository.save(sample_listings)
+    for listing in sample_listings:
+        repository.save_book(BookRef(listing.isbn, listing.title, listing.author))
+        repository.replace_listings(listing.isbn, "Store", [listing])
     assert prices(from_database(repository).fetchPrice(50.0)) == [12.25, 45.00]

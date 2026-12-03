@@ -7,30 +7,71 @@ These are Marshall's two components, as assigned in the Canvas module activities
 | Component | Canvas source | Files |
 |---|---|---|
 | **PriceSort**: sort books by price and subject | M5-S1 Units Implementation, M5-S4 Test-Driven Development | `price_sort.py` |
-| **Web/Data Scraping Component** | M7-S3 Cloud Software Architecture, M10-S2 Components SLA (99% monthly) | `scraper/`, `database.py` |
+| **Web/Data Scraping Component** | M7-S3 Cloud Software Architecture, M10-S2 Components SLA (99% monthly) | `scraper/`, `database.py`, `isbn.py` |
+
+## What the site does
+
+The site shows **current prices for a book across many stores**, new and used. Visitors never type in a website. They search for a book, pick the edition, and the app checks every store in its registry for that edition's ISBN.
+
+1. **Search** (`/?q=calculus stewart`): the catalog (Google Books, with Open Library as backup) turns the words into a list of editions, each with its ISBN-13 and the lowest price already known.
+2. **Book page** (`/book/9780547928227`): shows every store's price for that edition, cheapest first, with "Prices checked ... ago". If the stored prices are older than `refresh_after_minutes`, or the book has never been checked, every store is checked **at the same time** before the page loads, within `search_time_budget_seconds`. A store that is slower than that is skipped for this visit.
+3. **Scheduled refresh**: books people look at are re-checked when their prices get old, most-viewed first, so popular books are already fresh when someone asks.
+
+Searching by **ISBN** instead of by title makes every store's answer refer to the exact same edition, so the comparison is fair.
 
 ## How the pieces fit
 
 ```
-python -m scraper "dune"
-        │
-        ▼
- BookScraper (scraper/service.py) ── validates the keyword, asks every source, skips failures
-        │
-        ├── GoogleBooksSource (scraper/google_books.py)        new copies, via the free Google Books API
-        └── StructuredDataSource (scraper/structured_data.py)  any store listed in scraper/stores.json
-                │
-                ▼
-        PoliteFetcher (scraper/fetcher.py) ── robots.txt, rate limit, timeout, size limit
-        │
-        ▼
- ListingRepository (database.py) ── SQLite: books + listings tables
-        │
-        ▼
- PriceSorting (price_sort.py) ── fetchPrice(price), fetchTitleKeyword(keyword)
+Browser ──► app.py (Flask)
+              │  /           search ──► PriceService.find_books ──► BookCatalog (Google Books → Open Library)
+              │  /book/isbn  prices ──► PriceService.prices_for
+              ▼
+        PriceService (scraper/service.py)
+              │  stale or new?  ──► check every source in parallel (ThreadPoolExecutor, time budget)
+              │                       ├── GoogleBooksSource   (official API)      new ebooks
+              │                       ├── EbaySource          (official API)      used + new, many sellers
+              │                       └── StoreSource × N     (stores.json)       any store with schema.org data
+              │                               │
+              │                               ▼
+              │                       PoliteFetcher (robots.txt, per-site rate limit, timeout, size limit)
+              ▼
+        ListingRepository (database.py) ── SQLite: books (ISBN, views, last checked) + listings
+              │
+              ▼
+        PriceSorting (price_sort.py) ── fetchPrice / fetchTitleKeyword (the book page's max-price filter uses it)
 ```
 
-Each file has one job (Single Responsibility Principle), and each website is a separate source class behind the same `search(query)` method (Adapter pattern), so adding or removing a site never touches the others. This matches the team's layered modular monolith architecture.
+Each file has one job (Single Responsibility Principle). Every source is a separate class with the same `lookup(book)` method (Adapter pattern), so adding or removing a store never touches the others. This matches the team's layered modular monolith architecture.
+
+## The store registry
+
+The sources are chosen ahead of time, in `scraper/stores.json` plus the API sources:
+
+| Source | Copies | Status |
+|---|---|---|
+| Google Books API | new (Google Play ebooks) | **On.** Official API, no key needed |
+| eBay Browse API | used and new, from many sellers | **On when keys are set.** Free eBay developer account; set `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` as environment variables or Render/GitHub secrets |
+| Bookshop.org | new | Verified, **off until terms are reviewed** |
+| AbeBooks | used and new (lowest of each) | Verified, **off until terms are reviewed** |
+| eCampus | used and new (rentals skipped) | Verified, **off until terms are reviewed** |
+| Barnes & Noble | new, every format | Verified, **off until terms are reviewed** |
+| ThriftBooks | used and new | **Keep off:** its Terms of Use forbid collecting prices with robots |
+
+"Verified" means that on 2026-12-03 each store's ISBN page was opened without cookies (the way the scraper sees it), robots.txt allowed that page, and the page contained schema.org price data the reader understands. Each entry in `stores.json` records what was checked.
+
+Stores that blocked automated requests outright (HTTP 403) or disallowed the page in robots.txt were not added: Better World Books, Biblio, Powell's, Books-A-Million, BooksRun, Alibris and Half Price Books.
+
+**Before enabling a store**, someone on the team should read its terms of use. Many retailers forbid automated price collection even when robots.txt allows it (ThriftBooks does). Turning a store on is one line: `"enabled": true`.
+
+**Adding a store**: find its page address for an ISBN (try `/isbn/<isbn>`, `?isbn=<isbn>`, or searching an ISBN and noting where it lands), check robots.txt allows that path, view the page source and look for `application/ld+json` with `"Offer"` and a price, then add an entry with `{isbn}` where the ISBN goes.
+
+## What the store reader understands
+
+- `Book` and `Product` objects anywhere in the page, including `@graph`, `ItemList` and `ProductGroup` variants.
+- `Offer` and `AggregateOffer` (`price` or `lowPrice`), prices written as numbers or text like `"$13.67"`.
+- `itemCondition` → new / used / unknown.
+- The ISBN from the offer first, then the product, in any of `gtin13`, `isbn`, `gtin` or `sku`. Offers for **other editions** on the same page are dropped.
+- Skipped: other currencies, out-of-stock offers, rentals, negative or nonsense prices, and links that aren't `http(s)`.
 
 ## Running it
 
@@ -39,72 +80,66 @@ From inside `book-aid/`:
 ```bash
 pip install -r requirements-dev.txt
 
-# Search every source and save the results to data/books.db
-python -m scraper "calculus early transcendentals"
-
-# Read one product page from any store that publishes schema.org data
-python -m scraper --url https://some-bookstore.example/books/12345
+python app.py                                   # website at http://localhost:5000
+python -m scraper find "calculus stewart"       # list matching editions
+python -m scraper prices 9780547928227          # check every store now for one ISBN
+python -m scraper refresh                       # re-check popular books with old prices
 ```
 
-Then, in Python:
+Settings (environment variables):
 
-```python
-from price_sort import from_database
+| Variable | Meaning |
+|---|---|
+| `BOOKAID_ENV` | `dev` (default), `staging` or `production`: picks `config/<env>.json` |
+| `BOOKAID_DB_PATH` | where the SQLite file lives (default `data/books.db`, ignored by git) |
+| `BOOKAID_BACKGROUND_REFRESH` | `true` makes the website refresh popular books every `refresh_after_minutes` |
+| `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` | turn on the eBay source |
+| `BOOKAID_<SETTING>` | override any security setting, e.g. `BOOKAID_REFRESH_AFTER_MINUTES=60` |
 
-sorter = from_database()
-sorter.fetchPrice(25.00)            # everything $25 or less, cheapest first
-sorter.fetchTitleKeyword("calculus") # titles containing "calculus", cheapest first
-```
+## Deploying (Render)
 
-Settings: `BOOKAID_ENV` (dev/staging/production) and `BOOKAID_DB_PATH` (default `data/books.db`, which git ignores).
-
-## Which websites it can read
-
-"Any website that sells books" is handled two ways:
-
-1. **Official APIs** where they exist. Google Books needs no key and gives new-copy prices in US dollars. APIs are more reliable than scraping and are clearly allowed.
-2. **The generic store reader** for everything else, new or used. Many bookstores put a machine-readable description of each book in their pages (schema.org `Book`/`Product` with an `Offer` price and an `itemCondition` such as `UsedCondition`). The reader looks for that data instead of each site's layout, so one class works for many stores and survives redesigns. It also reads `AggregateOffer` (a "from $X" price for many used copies).
-
-To add a store, copy the template entry in `scraper/stores.json`, set `enabled` to `true`, and put `{query}` where the search words go in its search URL. Before enabling a store, check:
-
-- its `robots.txt` allows the search page (the scraper refuses otherwise, and says so in the log),
-- its terms of use allow automated access (some large sellers, Amazon included, do not),
-- its pages contain `application/ld+json` product data (view the page source and search for `ld+json`).
-
-Prices in currencies other than US dollars are skipped so comparisons stay fair.
+- The free Render web service **wipes its disk on every deploy and sleeps when idle**, so the SQLite database starts empty after each deploy. The site still works (prices are checked on first visit), but history is lost. For a permanent database, move to hosted PostgreSQL; all database code is in `ListingRepository`, so nothing else changes.
+- Set `BOOKAID_BACKGROUND_REFRESH=true` on the web service for scheduled refreshes. A separate Render cron job can't share the web service's SQLite file; it would need PostgreSQL too.
+- Put the eBay keys in Render's environment settings, never in the repo.
 
 ## Reliability (matches the M10-S2 SLA answer)
 
-- **One site failing never stops a search.** Timeouts, HTTP errors, blocked pages and bad data are logged as warnings, the source is skipped, and the other sources' listings are still saved.
-- **Bounded work.** Every request has a timeout and a size limit, and each source returns at most `max_results_per_source` listings.
-- **Repeat scrapes update, not duplicate.** The same seller's copy of the same book keeps one row; its price and `scraped_at` time are updated.
-- **Tested without the internet.** The tests fake the network, so CI never depends on outside sites being up.
+- **One store failing never breaks a page.** Timeouts, HTTP errors, robots.txt blocks and bad data are logged; that store's previous prices are kept, and every other store's new prices are saved.
+- **Pages stay fast.** Stores are checked in parallel with an overall time budget; fresh prices are served straight from the database.
+- **A book nobody sells isn't re-checked on every visit.** The "last checked" time is recorded even when no store had it.
+- **Tested without the internet.** The tests fake the network, so CI never depends on outside sites.
 
 ## Security
 
-See [SECURITY_CONSTANTS.md](SECURITY_CONSTANTS.md) for how both components follow **CWE-547**: every security value comes from one validated `SecurityPolicy`, with no magic numbers in the code, and an automated test enforces that. The database uses parameterized queries (CWE-89), and the scraper obeys robots.txt and rate limits.
+See [SECURITY_CONSTANTS.md](SECURITY_CONSTANTS.md) for how both components follow **CWE-547**. Also:
+
+- **SQL injection (CWE-89):** every query uses `?` placeholders.
+- **Cross-site scripting (CWE-79):** page templates escape everything, and store links that aren't `http(s)` (e.g. `javascript:`) are dropped before they are stored.
+- **Secrets (CWE-798):** the only secrets (eBay keys) come from environment variables.
+- **Polite scraping:** robots.txt is obeyed for every scraped page (official APIs are governed by their terms instead), requests are rate-limited per site, and the bot names itself in its User-Agent.
 
 ## Code quality and complexity
 
-- `ruff` lints every push. This branch adds the McCabe complexity rule with a **maximum of 5** paths per function, so CI fails if a function gets too complex. (`book_search.py` predates the rule and is exempted until it is refactored.)
-- Every function in these components scores **grade A** with `radon` (average cyclomatic complexity about 2.4). Check with: `pip install radon && radon cc -s -a price_sort.py database.py validation.py security_settings.py scraper`.
-- Small functions with early returns, descriptive names, docstrings, frozen dataclasses for data, and no duplicated rules.
-- PriceSort keeps the camelCase method names (`fetchPrice`, `fetchTitleKeyword`, `priceAmt`) from the Canvas design document so the code matches what was submitted.
+- `ruff` lints every push, including the McCabe rule with a **maximum complexity of 5** per function. (`book_search.py` predates the rule and is exempted.)
+- Every function in these components scores **grade A** with `radon` (average cyclomatic complexity about 2.3). Check with `pip install radon && radon cc -s -a price_sort.py database.py isbn.py validation.py security_settings.py app.py scraper`.
+- Small functions, early returns, descriptive names, docstrings, frozen dataclasses for data, no duplicated rules.
+- PriceSort keeps the camelCase names (`fetchPrice`, `fetchTitleKeyword`, `priceAmt`) from the Canvas design document.
 
 ## Tests
 
+About 250 tests, run from `book-aid/` with `pytest -v`:
+
 | File | What it covers |
 |---|---|
-| `tests/test_price_sort.py` | fetchPrice and fetchTitleKeyword: correct, incorrect, boundary and edge cases (M5-S4 plan), reading from the database |
-| `../unit-tests/test_price_sort.py` | Individual unittest version of the M5-S4 cases, now testing the real component |
-| `tests/test_fetcher.py` | URL scheme checks, robots.txt rules, rate limiting, timeouts, size limit, HTTP and network errors |
-| `tests/test_google_books.py` | Parsing API results, skipping items not for sale or not in USD, ISBN choice, bad JSON |
-| `tests/test_structured_data.py` | Reading schema.org data: nested lists, offers, conditions, sellers, authors, bad prices, broken blocks |
-| `tests/test_scraper_service.py` | Merging sources, saving, skipping failing sources, result caps, input validation |
-| `tests/test_stores.py` | Loading `stores.json`, enabled flag, `{query}` check |
-| `tests/test_database.py` | Saving and reading listings, price updates, SQL-injection-shaped text |
-| `tests/test_security_settings.py` | Every config file valid, overrides, hard limits, unsafe schemes |
-| `tests/test_cwe547_no_magic_numbers.py` | Fails if a hard-coded number appears in these components |
-| `tests/test_scraper_end_to_end.py` | Store page → scraper → SQLite → PriceSort, with only the network faked |
-
-Run them from `book-aid/` with `pytest -v`.
+| `test_price_sort.py`, `../unit-tests/test_price_sort.py` | fetchPrice and fetchTitleKeyword: correct, incorrect, boundary and edge cases (M5-S4 plan) |
+| `test_isbn.py` | ISBN-10/13 validation, conversion, dashes, `X` check digits |
+| `test_catalog.py` | Title and ISBN searches, Open Library fallback, duplicates, result cap |
+| `test_google_books.py`, `test_ebay.py` | API parsing, currency and condition rules, auth headers, query parameters |
+| `test_structured_data.py` | Every page shape seen on real stores: editions, aggregates, rentals, ProductGroup/sku, unsafe links |
+| `test_fetcher.py` | robots.txt, rate limiting (also across threads), timeouts, size limit, POST, headers |
+| `test_scraper_service.py` | Freshness rules, parallel checks, time budget, failing stores, refresh scheduling |
+| `test_database.py` | Books, per-store replacement, freshness, refresh order, SQL-injection-shaped text |
+| `test_refresher.py`, `test_cli.py` | Background refresh loop and command line |
+| `test_app.py` | Every page and API route, filters, 404/400, escaping |
+| `test_scraper_end_to_end.py` | Search → store pages → SQLite → website, with only the network faked |
+| `test_security_settings.py`, `test_cwe547_no_magic_numbers.py` | CWE-547 policy limits and the no-magic-numbers guard |

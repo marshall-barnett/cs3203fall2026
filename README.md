@@ -72,7 +72,7 @@ Install the following before running the application:
 - [Git](https://git-scm.com/downloads)
 - [Python 3.12 or newer](https://www.python.org/downloads/)
 
-No API keys are required. Book listings load from CSV files included in the repository.
+No API keys are required. Prices come from Google Books and any stores enabled in `book-aid/scraper/stores.json`; eBay is added if `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` are set.
 
 **Windows users:** Use `python` instead of `python3` in the commands below.
 
@@ -112,7 +112,9 @@ python3 app.py
 Open the following addresses in your browser:
 
 - Search page: http://localhost:5000/
+- Book prices page: http://localhost:5000/book/9780547928227
 - API search: http://localhost:5000/api/search?q=dune
+- API prices: http://localhost:5000/api/prices/9780547928227
 - Health check: http://localhost:5000/health
 
 ### 4. Run Application Checks
@@ -131,15 +133,17 @@ docker build -t book-aid .
 docker run -p 8000:8000 book-aid
 ```
 
-### 5. Scrape Book Prices (Scraper and PriceSort components)
+### 5. How Prices Are Found (Scraper and PriceSort components)
 
-From inside the `book-aid/` directory:
+Search for a book on the site, pick an edition, and the book page shows its current price at every store in the registry, cheapest first. Prices are stored in a SQLite database (`data/books.db`) and re-checked automatically when they get old. The same works from the command line, inside `book-aid/`:
 
 ```bash
-python -m scraper "calculus early transcendentals"
+python -m scraper find "calculus stewart"     # matching editions and their ISBNs
+python -m scraper prices 9780547928227        # check every store now for one ISBN
+python -m scraper refresh                     # re-check popular books with old prices
 ```
 
-This searches every enabled source, obeys each site's robots.txt and rate limits, and saves the listings to `data/books.db`. The PriceSort component (`price_sort.py`) then sorts what was saved by price or title keyword. See [docs/SCRAPER_AND_PRICESORT.md](book-aid/docs/SCRAPER_AND_PRICESORT.md) for adding stores and [docs/SECURITY_CONSTANTS.md](book-aid/docs/SECURITY_CONSTANTS.md) for how both components handle CWE-547.
+See [docs/SCRAPER_AND_PRICESORT.md](book-aid/docs/SCRAPER_AND_PRICESORT.md) for the store registry, adding stores, eBay keys and deployment notes, and [docs/SECURITY_CONSTANTS.md](book-aid/docs/SECURITY_CONSTANTS.md) for how both components handle CWE-547.
 
 ## Running Unit Tests
 

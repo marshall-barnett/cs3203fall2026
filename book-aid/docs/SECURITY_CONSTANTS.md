@@ -22,6 +22,10 @@ A web scraper and a search component are full of security-relevant numbers:
 | Maximum response size | Stops a huge page from exhausting memory | `scraper/fetcher.py` |
 | Maximum redirects | Stops redirect loops | `scraper/fetcher.py` |
 | Results kept per source | Bounds how much untrusted data enters the database | `scraper/service.py`, sources |
+| Editions per search | Bounds how much each visitor's search can make us fetch | `scraper/catalog.py` |
+| Parallel requests | Caps how many connections one page view can open at once | `scraper/service.py` |
+| Time budget per check | Stops slow stores from tying up the web server (denial of service) | `scraper/service.py` |
+| Refresh age and batch size | Limit how often we contact stores, so we aren't blocked or abusive | `scraper/service.py`, `database.py` |
 | Maximum keyword length | Input validation; the same rule must apply in the scraper **and** PriceSort | `validation.py` (used by both) |
 | Allowed URL schemes | Stops `file://` or other schemes being fetched | `scraper/fetcher.py` |
 | Obey robots.txt | Respects each site's rules for bots | `scraper/fetcher.py` |
@@ -34,7 +38,7 @@ The keyword limit shows the danger well. If PriceSort checked `len(keyword) > 25
 2. **Values live in config, per environment.** `config/dev.json`, `config/staging.json` and `config/production.json` hold the values. `BOOKAID_ENV` picks the file (default `dev`). Production allows only `https`.
 3. **Environment overrides without code changes.** Any setting can be changed at deploy time, e.g. `BOOKAID_REQUEST_TIMEOUT_SECONDS=5`.
 4. **Hard limits enforced in code.** `LIMITS` in `security_settings.py` sets a safe floor and ceiling for each number. A config file or variable outside the range stops the app at startup with `InvalidPolicyError`, so security can never be weakened by accident (this also guards against CWE-1188, insecure defaults).
-5. **Automated check in CI.** `tests/test_cwe547_no_magic_numbers.py` parses every scraper and PriceSort file and fails the build if it finds a number other than 0 or 1 that isn't a named `UPPER_CASE` constant. It runs on every push with the rest of `pytest`.
+5. **Automated check in CI.** `tests/test_cwe547_no_magic_numbers.py` parses every scraper, PriceSort and website file and fails the build if it finds a number other than 0 or 1 that isn't a named `UPPER_CASE` constant. It runs on every push with the rest of `pytest`. (It caught a bare `404` in `app.py` during development, which is now the named `NOT_FOUND`.)
 6. **Tests prove the settings are really used.** For example, `test_changing_the_policy_changes_the_wait` doubles the delay setting and checks that the fetcher waits twice as long, and the PriceSort boundary tests read `policy.max_keyword_length` instead of repeating 255.
 
 ## Settings reference
@@ -47,6 +51,11 @@ The keyword limit shows the danger well. If PriceSort checked `len(keyword) > 25
 | `max_redirects` | 3 | 3 | 3 | 0–5 |
 | `max_results_per_source` | 20 | 20 | 20 | 1–40 |
 | `max_keyword_length` | 255 | 255 | 255 | 1–255 |
+| `max_editions_per_search` | 10 | 10 | 10 | 1–20 |
+| `max_parallel_requests` | 8 | 8 | 8 | 1–16 |
+| `search_time_budget_seconds` | 12 | 12 | 12 | 3–60 |
+| `refresh_after_minutes` | 180 | 180 | 360 | 15–10,080 |
+| `refresh_batch_size` | 25 | 25 | 25 | 1–200 |
 | `respect_robots_txt` | true | true | true | — |
 | `allowed_url_schemes` | https, http | https | https | subset of https, http |
 | `user_agent` | identifies the bot and links to the repo | same | same | must not be empty |
@@ -62,5 +71,6 @@ The keyword limit shows the danger well. If PriceSort checked `len(keyword) > 25
 ## Other security measures in these components
 
 - **SQL injection (CWE-89):** every database query uses `?` placeholders. `test_text_that_looks_like_sql_is_stored_as_plain_text` proves scraped text can't change the SQL.
-- **No secrets in the code:** nothing here needs an API key. If one is added later, it goes in an environment variable or GitHub Secret, never in `config/*.json`.
+- **Cross-site scripting (CWE-79):** templates escape all store text, and `safe_link()` drops any store link that isn't `http(s)` (such as `javascript:`) before it is saved.
+- **No secrets in the code (CWE-798):** the eBay keys are read only from `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` environment variables (Render or GitHub secrets), never from `config/*.json`. Settings and secrets are kept apart on purpose: settings are reviewed in pull requests, secrets never appear in the repo.
 - **Polite scraping:** robots.txt is obeyed for every scraped page, requests are rate-limited per site, and the bot identifies itself in its User-Agent.

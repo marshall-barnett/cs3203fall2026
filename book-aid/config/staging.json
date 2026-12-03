@@ -5,6 +5,11 @@
   "max_redirects": 3,
   "max_results_per_source": 20,
   "max_keyword_length": 255,
+  "max_editions_per_search": 10,
+  "max_parallel_requests": 8,
+  "search_time_budget_seconds": 12,
+  "refresh_after_minutes": 180,
+  "refresh_batch_size": 25,
   "respect_robots_txt": true,
   "allowed_url_schemes": [
     "https"

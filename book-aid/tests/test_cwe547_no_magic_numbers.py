@@ -13,7 +13,7 @@ import pytest
 
 APP_DIR = Path(__file__).resolve().parent.parent
 CHECKED_FILES = sorted(
-    [APP_DIR / name for name in ("listing.py", "validation.py", "database.py", "price_sort.py")]
+    [APP_DIR / name for name in ("listing.py", "validation.py", "database.py", "price_sort.py", "isbn.py", "app.py")]
     + list((APP_DIR / "scraper").glob("*.py"))
 )
 ALLOWED_NUMBERS = {0, 1}

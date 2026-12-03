@@ -50,6 +50,11 @@ LIMITS = {
     "max_redirects": Limit(0, 5),
     "max_results_per_source": Limit(1, 40),
     "max_keyword_length": Limit(1, 255),
+    "max_editions_per_search": Limit(1, 20),
+    "max_parallel_requests": Limit(1, 16),
+    "search_time_budget_seconds": Limit(3, 60),
+    "refresh_after_minutes": Limit(15, 10_080),
+    "refresh_batch_size": Limit(1, 200),
 }
 
 
@@ -63,6 +68,11 @@ class SecurityPolicy:
     max_redirects: int
     max_results_per_source: int
     max_keyword_length: int
+    max_editions_per_search: int
+    max_parallel_requests: int
+    search_time_budget_seconds: float
+    refresh_after_minutes: int
+    refresh_batch_size: int
     respect_robots_txt: bool
     allowed_url_schemes: tuple[str, ...]
     user_agent: str
