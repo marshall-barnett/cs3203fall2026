@@ -60,12 +60,6 @@ def test_replacing_one_store_leaves_other_stores_alone(repository):
     assert [item.source for item in repository.listings_for(HOBBIT.isbn)] == ["Other"]
 
 
-def test_cheapest_price(repository):
-    assert repository.cheapest_price(HOBBIT.isbn) is None
-    repository.replace_listings(HOBBIT.isbn, "Store", [listing(12.0), listing(7.5)])
-    assert repository.cheapest_price(HOBBIT.isbn) == 7.5
-
-
 def test_last_checked_is_recorded(repository):
     assert repository.last_checked_at(HOBBIT.isbn) is None
     repository.mark_checked(HOBBIT.isbn)

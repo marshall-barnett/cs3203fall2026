@@ -11,7 +11,11 @@
           <td><a href="{{ edition.url }}">{{ edition.title or edition.isbn }}</a></td>
           <td>{{ edition.author }}</td>
           <td>{{ edition.isbn }}</td>
-          <td class="price">{{ "$%.2f"|format(edition.cheapest_price) if edition.cheapest_price is not none else "check prices" }}</td>
+          <td class="price">
+            {% if edition.cheapest_price is not none %}${{ "%.2f"|format(edition.cheapest_price) }}
+            {% elif edition.has_prices %}<span class="muted">none match filters</span>
+            {% else %}check prices{% endif %}
+          </td>
         </tr>
       {% endfor %}
     </table>

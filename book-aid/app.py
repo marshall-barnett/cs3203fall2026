@@ -8,12 +8,16 @@ JSON API
   /api/search?q=...  matching editions
   /api/prices/<isbn> prices for one edition
   /health            health check for Render / CI
+
+The condition and max-price filters are part of the search itself: they are
+sent with every search, applied to the lowest price shown for each edition,
+and carried along to the edition's price page.
 """
 
 import os
 from dataclasses import asdict
 
-from flask import Flask, abort, current_app, jsonify, render_template, request
+from flask import Flask, abort, current_app, jsonify, redirect, render_template, request, url_for
 
 from listing import CONDITIONS
 from price_sort import PriceSorting
@@ -23,6 +27,7 @@ SERVICE_KEY = "price_service"
 DEFAULT_PORT = 5000
 BAD_REQUEST = 400
 NOT_FOUND = 404
+FILTER_NAMES = ("condition", "max_price")
 
 
 def create_app(service=None) -> Flask:
@@ -63,21 +68,24 @@ def _add_routes(app: Flask) -> None:
 
 def index():
     query = request.args.get("q", "").strip()
-    if not query:
-        return render_template("index.html", q="", editions=[], error=None)
-    try:
-        editions = _editions(query)
-    except (TypeError, ValueError) as error:
-        return render_template("index.html", q=query, editions=[], error=str(error))
-    return render_template("index.html", q=query, editions=editions, error=None)
+    page = {"q": query, "editions": [], "error": None, "form_action": url_for("index")}
+    if query:
+        try:
+            page["editions"] = _editions(query, request.args)
+        except (TypeError, ValueError) as error:
+            page["error"] = str(error)
+    return render_template("index.html", **page, **_filter_context())
 
 
 def book_page(isbn):
+    if request.args.get("q", "").strip():  # a new search typed on a book page
+        return redirect(url_for("index", **request.args.to_dict()))
     try:
         view = _prices_view(isbn, request.args)
     except ValueError:
         abort(NOT_FOUND)
-    return render_template("book.html", **view, conditions=CONDITIONS, args=request.args)
+    action = url_for("book_page", isbn=view["book"].isbn)
+    return render_template("book.html", **view, q="", form_action=action, **_filter_context())
 
 
 # JSON API
@@ -85,7 +93,7 @@ def book_page(isbn):
 
 def api_search():
     try:
-        return jsonify(_editions(request.args.get("q", "")))
+        return jsonify(_editions(request.args.get("q", ""), request.args))
     except (TypeError, ValueError) as error:
         return jsonify({"error": str(error)}), BAD_REQUEST
 
@@ -111,13 +119,28 @@ def health():
 # Shared logic
 
 
-def _editions(query: str) -> list[dict]:
-    """Matching editions with the cheapest price already stored for each (no live check here)."""
+def _editions(query: str, args) -> list[dict]:
+    """Matching editions, each with its lowest stored price that fits the filters (no live check here)."""
     service = _service()
-    return [
-        {**asdict(book), "cheapest_price": service.cheapest_price(book.isbn), "url": f"/book/{book.isbn}"}
-        for book in service.find_books(query)
-    ]
+    return [_edition_row(book, service.stored_prices(book.isbn), args) for book in service.find_books(query)]
+
+
+def _edition_row(book, stored: list, args) -> dict:
+    matching = filter_listings(stored, args)
+    return {
+        **asdict(book),
+        "cheapest_price": matching[0].price if matching else None,
+        "has_prices": bool(stored),
+        "url": url_for("book_page", isbn=book.isbn, **_active_filters(args)),
+    }
+
+
+def _active_filters(args) -> dict:
+    return {name: args[name] for name in FILTER_NAMES if args.get(name)}
+
+
+def _filter_context() -> dict:
+    return {"conditions": CONDITIONS, "filters": _active_filters(request.args)}
 
 
 def _prices_view(isbn: str, args) -> dict:

@@ -63,8 +63,9 @@ class PriceService:
             self.refresh(book)
         return self._repository.listings_for(book.isbn)
 
-    def cheapest_price(self, isbn: str) -> float | None:
-        return self._repository.cheapest_price(isbn)
+    def stored_prices(self, isbn: str) -> list[Listing]:
+        """Prices already in the database, cheapest first, without checking any store."""
+        return self._repository.listings_for(isbn)
 
     def last_checked_at(self, isbn: str):
         return self._repository.last_checked_at(isbn)

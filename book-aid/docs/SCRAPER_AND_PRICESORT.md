@@ -15,7 +15,8 @@ The site shows **current prices for a book across many stores**, new and used. V
 
 1. **Search** (`/?q=calculus stewart`): the catalog (Google Books, with Open Library as backup) turns the words into a list of editions, each with its ISBN-13 and the lowest price already known.
 2. **Book page** (`/book/9780547928227`): shows every store's price for that edition, cheapest first, with "Prices checked ... ago". If the stored prices are older than `refresh_after_minutes`, or the book has never been checked, every store is checked **at the same time** before the page loads, within `search_time_budget_seconds`. A store that is slower than that is skipped for this visit.
-3. **Scheduled refresh**: books people look at are re-checked when their prices get old, most-viewed first, so popular books are already fresh when someone asks.
+3. **Filters are part of the search.** The search bar has a condition (new/used) and maximum-price filter that apply as soon as they change, with no separate Filter button. They narrow the "lowest known price" on the results page, carry over to the edition's price page, and stay set when you search again. The max-price filter runs through PriceSort's `fetchPrice`.
+4. **Scheduled refresh**: books people look at are re-checked when their prices get old, most-viewed first, so popular books are already fresh when someone asks.
 
 Searching by **ISBN** instead of by title makes every store's answer refer to the exact same edition, so the comparison is fair.
 

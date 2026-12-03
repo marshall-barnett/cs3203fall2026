@@ -59,7 +59,6 @@ INSERT INTO listings (isbn, seller, price, condition, url, source, scraped_at) V
 LISTING_COLUMNS = "b.title, b.author, l.isbn, l.seller, l.price, l.condition, l.url, l.source"
 LISTINGS_FOR_BOOK = f"SELECT {LISTING_COLUMNS} FROM listings l JOIN books b ON b.isbn = l.isbn WHERE l.isbn = ?"
 ALL_LISTINGS = f"SELECT {LISTING_COLUMNS} FROM listings l JOIN books b ON b.isbn = l.isbn"
-CHEAPEST_PRICE = "SELECT MIN(price) FROM listings WHERE isbn = ?"
 BOOKS_TO_REFRESH = """
 SELECT isbn, title, author FROM books
 WHERE request_count > 0 AND (last_checked_at IS NULL OR last_checked_at < ?)
@@ -128,10 +127,6 @@ class ListingRepository:
     def all_listings(self) -> list[Listing]:
         """Every stored price for every book, cheapest first."""
         return self._listings(ALL_LISTINGS, ())
-
-    def cheapest_price(self, isbn: str) -> float | None:
-        row = self._fetch_one(CHEAPEST_PRICE, (isbn,))
-        return row[0] if row else None
 
     # Helpers
 
