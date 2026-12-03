@@ -1,60 +1,65 @@
-import unittest
-import sys
+"""Individual unit tests for the PriceSort component (Marshall Barnett, Group G).
 
-# Minimal implementation of the PriceSort functions for testing purposes
+Tests the real implementation in book-aid/price_sort.py. The cases match the
+M5-S4 test-driven development plan: a correct value, an incorrect value, a
+boundary condition and an edge case for each method.
+
+Run from the unit-tests/ folder:
+    PYTHONPATH=../book-aid python3 -m unittest test_price_sort -v
+"""
+
+import sys
+import unittest
+
+from listing import Listing
+from price_sort import PriceSorting
+from security_settings import load_policy
+
+POLICY = load_policy("dev", overrides={})
 BOOKS = [
-    {"title": "Calculus: Early Transcendentals", "price": 89.99},
-    {"title": "Introduction to Algorithms", "price": 65.50},
-    {"title": "Computer Organization and Design", "price": 45.00},
+    Listing("Calculus: Early Transcendentals", "James Stewart", "9781285741550", "BookBarn", 89.99),
+    Listing("Introduction to Algorithms", "Cormen", "9780262046305", "PageTurner", 65.50),
+    Listing("Computer Organization and Design", "Patterson", "9780128201091", "UsedShelf", 45.00),
 ]
 
-def fetchPrice(price):
-    if not isinstance(price, float):
-        return []
-    return [book["title"] for book in BOOKS if book["price"] <= price]
-
-def fetchTitleKeyword(keyword):
-    if not isinstance(keyword, str) or keyword.strip() == "" or len(keyword) > 255:
-        return []
-    return [book["title"] for book in BOOKS if keyword.lower() in book["title"].lower()]
-
-# Unit tests for the PriceSort functions
 
 class TestPriceSort(unittest.TestCase):
+    def setUp(self):
+        self.sorter = PriceSorting(BOOKS, POLICY)
 
-    # Unit1: fetchPrice(float price)
+    # Unit 1: fetchPrice(price)
     def test_valid_price(self):
-        result = fetchPrice(50.0)
-        self.assertEqual(result, ["Computer Organization and Design"])
+        titles = [book.title for book in self.sorter.fetchPrice(50.0)]
+        self.assertEqual(titles, ["Computer Organization and Design"])
 
     def test_invalid_price(self):
-        result = fetchPrice("fifty")
-        self.assertEqual(result, [])
+        with self.assertRaises(TypeError):
+            self.sorter.fetchPrice("twenty")
 
-    def test_boundary_max_float(self):
-        result = fetchPrice(sys.float_info.max)
-        self.assertEqual(len(result), 3)
+    def test_boundary_max_price(self):
+        self.assertEqual(len(self.sorter.fetchPrice(sys.float_info.max)), len(BOOKS))
 
     def test_edge_no_books_below_price(self):
-        result = fetchPrice(10.0)
-        self.assertEqual(result, [])
+        self.assertEqual(self.sorter.fetchPrice(0.0), [])
 
-    # Unit2: fetchTitleKeyword(String keyword)
+    # Unit 2: fetchTitleKeyword(keyword)
     def test_valid_keyword(self):
-        result = fetchTitleKeyword("Calculus")
-        self.assertEqual(result, ["Calculus: Early Transcendentals"])
+        titles = [book.title for book in self.sorter.fetchTitleKeyword("Calculus")]
+        self.assertEqual(titles, ["Calculus: Early Transcendentals"])
 
     def test_invalid_keyword(self):
-        result = fetchTitleKeyword(123)
-        self.assertEqual(result, [])
+        with self.assertRaises(TypeError):
+            self.sorter.fetchTitleKeyword(123)
 
-    def test_boundary_too_long_keyword(self):
-        result = fetchTitleKeyword("a" * 256)
-        self.assertEqual(result, [])
+    def test_boundary_max_length_keyword(self):
+        longest = "a" * POLICY.max_keyword_length
+        self.assertEqual(self.sorter.fetchTitleKeyword(longest), [])
+        with self.assertRaises(ValueError):
+            self.sorter.fetchTitleKeyword(longest + "a")
 
     def test_edge_no_matching_titles(self):
-        result = fetchTitleKeyword("zzzxqv")
-        self.assertEqual(result, [])
+        self.assertEqual(self.sorter.fetchTitleKeyword("zzzxqv"), [])
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()

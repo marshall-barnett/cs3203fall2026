@@ -7,4 +7,13 @@ line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I"]
+select = ["E", "F", "W", "I", "C90"]
+
+# Keep functions simple: ruff fails the build if a function has more than
+# 5 independent paths through it (McCabe cyclomatic complexity).
+[tool.ruff.lint.mccabe]
+max-complexity = 5
+
+[tool.ruff.lint.per-file-ignores]
+# Written before the complexity limit was added; refactor separately.
+"book_search.py" = ["C901"]

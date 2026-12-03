@@ -1,0 +1,8 @@
+[
+  {
+    "name": "Example Bookstore",
+    "search_url": "https://bookstore.example/search?q={query}",
+    "enabled": false,
+    "note": "Template entry. Copy it, set enabled to true, and use a store whose search pages include schema.org Book/Offer data and whose robots.txt and terms allow it. See docs/SCRAPER_AND_PRICESORT.md."
+  }
+]

@@ -1,0 +1,157 @@
+"""Book source: any store whose pages publish schema.org product data.
+
+Many online bookstores, new and used, embed a machine-readable description of
+each book in their pages (a <script type="application/ld+json"> block using the
+schema.org "Book" or "Product" type with an "Offer" price). This reader looks
+for that block instead of each site's own HTML layout, so one class works on
+many stores and doesn't break when a site changes its design.
+
+A store is added by listing its search URL in scraper/stores.json.
+"""
+
+import json
+import math
+from html.parser import HTMLParser
+from urllib.parse import quote_plus, urljoin
+
+from listing import NEW, UNKNOWN, USED, Listing
+from scraper.fetcher import PoliteFetcher
+
+JSON_LD_TYPE = "application/ld+json"
+BOOK_TYPES = {"Book", "Product"}
+CURRENCY = "USD"
+NEW_CONDITIONS = {"NewCondition"}
+USED_CONDITIONS = {"UsedCondition", "RefurbishedCondition", "DamagedCondition"}
+ISBN_KEYS = ("isbn", "gtin13")
+URL_KEYS = ("url",)
+
+
+class StructuredDataSource:
+    """Reads one store's search results page."""
+
+    def __init__(self, name: str, search_url: str, fetcher: PoliteFetcher, max_results: int):
+        self.name = name
+        self._search_url = search_url
+        self._fetcher = fetcher
+        self._max_results = max_results
+
+    def search(self, query: str) -> list[Listing]:
+        url = self._search_url.format(query=quote_plus(query))
+        return listings_from_page(self._fetcher.get_text(url), url, self.name)[: self._max_results]
+
+
+def listings_from_page(html: str, page_url: str, seller: str) -> list[Listing]:
+    """Every priced book described in the page's schema.org data."""
+    listings = []
+    for block in _json_ld_blocks(html):
+        for product in _products(block):
+            listings.extend(_offers_to_listings(product, page_url, seller))
+    return listings
+
+
+class _JsonLdCollector(HTMLParser):
+    """Collects the text of every <script type="application/ld+json"> tag."""
+
+    def __init__(self):
+        super().__init__()
+        self.blocks: list[str] = []
+        self._inside = False
+
+    def handle_starttag(self, tag, attrs):
+        self._inside = tag == "script" and dict(attrs).get("type") == JSON_LD_TYPE
+        if self._inside:
+            self.blocks.append("")
+
+    def handle_endtag(self, tag):
+        self._inside = False
+
+    def handle_data(self, data):
+        if self._inside:
+            self.blocks[-1] += data
+
+
+def _json_ld_blocks(html: str) -> list:
+    collector = _JsonLdCollector()
+    collector.feed(html)
+    parsed = []
+    for text in collector.blocks:
+        try:
+            parsed.append(json.loads(text))
+        except json.JSONDecodeError:
+            continue  # one broken block shouldn't hide the rest of the page
+    return parsed
+
+
+def _products(node):
+    """Yield every Book/Product object, however deeply it is nested."""
+    if isinstance(node, dict) and _types(node) & BOOK_TYPES:
+        yield node
+    for child in _children(node):
+        yield from _products(child)
+
+
+def _children(node) -> list:
+    if isinstance(node, dict):
+        return list(node.values())
+    return node if isinstance(node, list) else []
+
+
+def _types(node: dict) -> set[str]:
+    kind = node.get("@type", [])
+    return set(kind) if isinstance(kind, list) else {kind}
+
+
+def _offers_to_listings(product: dict, page_url: str, seller: str) -> list[Listing]:
+    offers = product.get("offers", [])
+    offers = offers if isinstance(offers, list) else [offers]
+    listings = (_offer_to_listing(product, offer, page_url, seller) for offer in offers)
+    return [listing for listing in listings if listing is not None]
+
+
+def _offer_to_listing(product: dict, offer: dict, page_url: str, seller: str) -> Listing | None:
+    price = _price(offer)
+    if price is None or offer.get("priceCurrency", CURRENCY) != CURRENCY:
+        return None
+    return Listing(
+        title=_name(product.get("name")),
+        author=_name(product.get("author")),
+        isbn=_first_value(product, ISBN_KEYS),
+        seller=_name(offer.get("seller")) or seller,
+        price=price,
+        condition=_condition(offer.get("itemCondition", "")),
+        url=urljoin(page_url, _first_value(offer, URL_KEYS) or _first_value(product, URL_KEYS)),
+        source=seller,
+    )
+
+
+def _first_value(node: dict, keys: tuple[str, ...]) -> str:
+    """The first of `keys` that has a value in `node`, as text."""
+    return next((str(node[key]).strip() for key in keys if node.get(key)), "")
+
+
+def _price(offer) -> float | None:
+    if not isinstance(offer, dict):
+        return None
+    raw = offer.get("price", offer.get("lowPrice"))
+    try:
+        value = float(str(raw).replace("$", "").replace(",", ""))
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value >= 0 else None
+
+
+def _name(value) -> str:
+    """Names may be plain text, {"name": ...}, or a list of either."""
+    if isinstance(value, list):
+        return ", ".join(filter(None, (_name(item) for item in value)))
+    if isinstance(value, dict):
+        return str(value.get("name", "")).strip()
+    return str(value or "").strip()
+
+
+def _condition(value: str) -> str:
+    """'https://schema.org/UsedCondition' -> 'used'."""
+    short = str(value).rstrip("/").rsplit("/", 1)[-1]
+    if short in NEW_CONDITIONS:
+        return NEW
+    return USED if short in USED_CONDITIONS else UNKNOWN

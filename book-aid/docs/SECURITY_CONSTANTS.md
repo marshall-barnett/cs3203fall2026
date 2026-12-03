@@ -1,0 +1,66 @@
+# CWE-547: Security Constants in the Scraper and PriceSort
+
+**Author:** Marshall Barnett (Group G) · **Weakness:** [CWE-547: Use of Hard-coded, Security-relevant Constants](https://cwe.mitre.org/data/definitions/547.html)
+
+## What CWE-547 is
+
+CWE-547 happens when a security-relevant value, such as a timeout, a size limit or an input-length limit, is written into the code as a bare number instead of a named setting. It is an **indirect** weakness: the number by itself can't be exploited, but it makes later mistakes likely.
+
+- **Inconsistency:** the same value is copied into several places. Someone changes one copy and misses another, so two parts of the app enforce different rules.
+- **Opacity:** a reviewer sees `timeout=10` or `len(x) > 255` and can't tell whether it is policy, a guess or a typo, so it never gets audited.
+
+It is different from **CWE-798** (hard-coded *secrets* such as passwords or API keys), which is a disclosure problem. CWE-547 is about *settings*, and the problem is maintainability and consistent enforcement.
+
+## Where it would have appeared in these components
+
+A web scraper and a search component are full of security-relevant numbers:
+
+| Value | Why it matters for security | Where it is used |
+|---|---|---|
+| Request timeout | Stops a slow or malicious site from hanging the scraper (denial of service) | `scraper/fetcher.py` |
+| Delay between requests to one site | Keeps us from overloading a store and getting blocked | `scraper/fetcher.py` |
+| Maximum response size | Stops a huge page from exhausting memory | `scraper/fetcher.py` |
+| Maximum redirects | Stops redirect loops | `scraper/fetcher.py` |
+| Results kept per source | Bounds how much untrusted data enters the database | `scraper/service.py`, sources |
+| Maximum keyword length | Input validation; the same rule must apply in the scraper **and** PriceSort | `validation.py` (used by both) |
+| Allowed URL schemes | Stops `file://` or other schemes being fetched | `scraper/fetcher.py` |
+| Obey robots.txt | Respects each site's rules for bots | `scraper/fetcher.py` |
+
+The keyword limit shows the danger well. If PriceSort checked `len(keyword) > 255` and the scraper checked `> 200`, a keyword could pass one check and fail the other. Here, both call the same `validate_keyword()`, which reads one setting.
+
+## How the code follows CWE-547
+
+1. **One named source of truth.** Every value above is a field of `SecurityPolicy` in `security_settings.py`. No other file contains these numbers.
+2. **Values live in config, per environment.** `config/dev.json`, `config/staging.json` and `config/production.json` hold the values. `BOOKAID_ENV` picks the file (default `dev`). Production allows only `https`.
+3. **Environment overrides without code changes.** Any setting can be changed at deploy time, e.g. `BOOKAID_REQUEST_TIMEOUT_SECONDS=5`.
+4. **Hard limits enforced in code.** `LIMITS` in `security_settings.py` sets a safe floor and ceiling for each number. A config file or variable outside the range stops the app at startup with `InvalidPolicyError`, so security can never be weakened by accident (this also guards against CWE-1188, insecure defaults).
+5. **Automated check in CI.** `tests/test_cwe547_no_magic_numbers.py` parses every scraper and PriceSort file and fails the build if it finds a number other than 0 or 1 that isn't a named `UPPER_CASE` constant. It runs on every push with the rest of `pytest`.
+6. **Tests prove the settings are really used.** For example, `test_changing_the_policy_changes_the_wait` doubles the delay setting and checks that the fetcher waits twice as long, and the PriceSort boundary tests read `policy.max_keyword_length` instead of repeating 255.
+
+## Settings reference
+
+| Setting | dev | staging | production | Safe range |
+|---|---|---|---|---|
+| `request_timeout_seconds` | 10 | 10 | 8 | 1–30 |
+| `min_seconds_between_requests` | 2 | 2 | 3 | 1–60 |
+| `max_response_bytes` | 2,000,000 | 2,000,000 | 2,000,000 | 10,000–5,000,000 |
+| `max_redirects` | 3 | 3 | 3 | 0–5 |
+| `max_results_per_source` | 20 | 20 | 20 | 1–40 |
+| `max_keyword_length` | 255 | 255 | 255 | 1–255 |
+| `respect_robots_txt` | true | true | true | — |
+| `allowed_url_schemes` | https, http | https | https | subset of https, http |
+| `user_agent` | identifies the bot and links to the repo | same | same | must not be empty |
+
+## Changing a setting
+
+1. Edit the value in the `config/*.json` file(s) and open a pull request into `feature`.
+2. CI checks that every config file still loads and is inside the safe range, then runs all tests.
+3. A teammate approves (branch protection requires one approval and passing checks).
+4. To add a **new** setting: add a field to `SecurityPolicy`, add it to all three config files, add a range to `LIMITS` if it is a number, add a test, and add a row to the table above.
+5. Roll back with `git revert`.
+
+## Other security measures in these components
+
+- **SQL injection (CWE-89):** every database query uses `?` placeholders. `test_text_that_looks_like_sql_is_stored_as_plain_text` proves scraped text can't change the SQL.
+- **No secrets in the code:** nothing here needs an API key. If one is added later, it goes in an environment variable or GitHub Secret, never in `config/*.json`.
+- **Polite scraping:** robots.txt is obeyed for every scraped page, requests are rate-limited per site, and the bot identifies itself in its User-Agent.

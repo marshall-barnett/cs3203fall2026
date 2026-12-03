@@ -131,6 +131,16 @@ docker build -t book-aid .
 docker run -p 8000:8000 book-aid
 ```
 
+### 5. Scrape Book Prices (Scraper and PriceSort components)
+
+From inside the `book-aid/` directory:
+
+```bash
+python -m scraper "calculus early transcendentals"
+```
+
+This searches every enabled source, obeys each site's robots.txt and rate limits, and saves the listings to `data/books.db`. The PriceSort component (`price_sort.py`) then sorts what was saved by price or title keyword. See [docs/SCRAPER_AND_PRICESORT.md](book-aid/docs/SCRAPER_AND_PRICESORT.md) for adding stores and [docs/SECURITY_CONSTANTS.md](book-aid/docs/SECURITY_CONSTANTS.md) for how both components handle CWE-547.
+
 ## Running Unit Tests
 
 Unit tests are located in the repository's `unit-tests/` directory.
@@ -184,6 +194,10 @@ Each student must provide a direct GitHub URL to their individual unit test file
 **Book Keyword Filter – Individual Unit Test:**
 
 https://github.com/marshall-barnett/cs3203fall2026/blob/feature/unit-tests/test_book_keyword_filter.py
+
+**PriceSort – Individual Unit Test (Marshall Barnett):**
+
+https://github.com/marshall-barnett/cs3203fall2026/blob/feature/unit-tests/test_price_sort.py
 
 Students should provide their direct test-file URLs in the appropriate Code Review Form or activity submission.
 
