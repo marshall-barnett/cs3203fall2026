@@ -13,7 +13,7 @@ from scraper.google_books import GoogleBooksSource
 from scraper.service import PriceService
 from scraper.structured_data import StoreSource
 
-GOOGLE_SEARCH = "https://www.googleapis.com/books/v1/volumes?q=the+hobbit&maxResults=10&country=US"
+GOOGLE_SEARCH = "https://www.googleapis.com/books/v1/volumes?q=the+hobbit&maxResults=10&country=US&langRestrict=en"
 GOOGLE_ISBN = "https://www.googleapis.com/books/v1/volumes?q=isbn%3A9780547928227&maxResults=20&country=US"
 STORE_ROBOTS = "https://store.example/robots.txt"
 STORE_PAGE = "https://store.example/isbn/9780547928227"

@@ -36,11 +36,16 @@ def api_key_from_environment(variables=os.environ) -> str | None:
     return variables.get(API_KEY_VARIABLE, "").strip() or None
 
 
-def search_volumes(fetcher: PoliteFetcher, query: str, max_results: int, api_key: str | None = None) -> list[dict]:
-    """Raw volume results for a query. Raises FetchError or ValueError on failure."""
+def search_volumes(
+    fetcher: PoliteFetcher, query: str, max_results: int, api_key: str | None = None, language: str | None = None
+) -> list[dict]:
+    """Raw volume results for a query, optionally only books in one language (e.g. "en").
+
+    Raises FetchError or ValueError on failure.
+    """
     params = {"q": query, "maxResults": max_results, "country": COUNTRY}
-    if api_key:
-        params["key"] = api_key
+    optional = {"key": api_key, "langRestrict": language}
+    params.update({name: value for name, value in optional.items() if value})
     text = fetcher.get_text(f"{API_URL}?{urlencode(params)}", is_official_api=True)
     return json.loads(text).get("items", [])
 
