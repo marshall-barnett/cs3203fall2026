@@ -15,7 +15,7 @@ The site shows **current prices for a book across many stores**, new and used. V
 
 1. **Search** (`/?q=calculus stewart`): the catalog (Google Books, with Open Library as backup) turns the words into a list of editions, each with its ISBN-13. The page appears right away with any prices already stored, then fills in every edition's current lowest price by itself, three editions at a time (it calls `/api/prices/<isbn>?preview=1`, which checks stale prices but doesn't count as a visit for the scheduled refresh).
 2. **Book page** (`/book/9780547928227`): shows every store's price for that edition, cheapest first, with "Prices checked ... ago". If the stored prices are older than `refresh_after_minutes`, or the book has never been checked, every store is checked **at the same time** before the page loads, within `search_time_budget_seconds`. A store that is slower than that is skipped for this visit.
-3. **Filters are part of the search.** The search bar has a condition (new/used) and maximum-price filter that apply as soon as they change, with no separate Filter button. They narrow the "lowest known price" on the results page, carry over to the edition's price page, and stay set when you search again. The max-price filter runs through PriceSort's `fetchPrice`.
+3. **Filters are part of the search.** "Only show books with prices" (ticked by default) removes any edition whose check finds no price, so every row shown has one; untick it to see every edition. The search bar also has a condition (new/used) and maximum-price filter that apply as soon as they change, with no separate Filter button. They narrow the "lowest known price" on the results page, carry over to the edition's price page, and stay set when you search again. The max-price filter runs through PriceSort's `fetchPrice`.
 4. **Scheduled refresh**: books people look at are re-checked when their prices get old, most-viewed first, so popular books are already fresh when someone asks.
 
 Searching by **ISBN** instead of by title makes every store's answer refer to the exact same edition, so the comparison is fair.
@@ -52,17 +52,17 @@ The sources are chosen ahead of time, in `scraper/stores.json` plus the API sour
 |---|---|---|
 | Google Books API | new (Google Play ebooks) | **On.** Official API. Works without a key, but keyless requests share one quota with the whole internet and often get HTTP 429, so set a free `GOOGLE_BOOKS_API_KEY` |
 | eBay Browse API | used and new, from many sellers | **On when keys are set.** Free eBay developer account; set `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` as environment variables or Render/GitHub secrets |
-| Bookshop.org | new | Verified, **off until terms are reviewed** |
-| AbeBooks | used and new (lowest of each) | Verified, **off until terms are reviewed** |
-| eCampus | used and new (rentals skipped) | Verified, **off until terms are reviewed** |
-| Barnes & Noble | new, every format | Verified, **off until terms are reviewed** |
+| Bookshop.org | new | **Off:** terms reviewed, but it blocks the scraper with HTTP 403 (bot protection) |
+| AbeBooks | used and new (lowest of each) | **On.** Verified; terms reviewed by the team |
+| eCampus | used and new (rentals skipped) | **On.** Verified; terms reviewed by the team |
+| Barnes & Noble | new, every format | **On.** Verified; terms reviewed by the team |
 | ThriftBooks | used and new | **Keep off:** its Terms of Use forbid collecting prices with robots |
 
 "Verified" means that on 2026-12-03 each store's ISBN page was opened without cookies (the way the scraper sees it), robots.txt allowed that page, and the page contained schema.org price data the reader understands. Each entry in `stores.json` records what was checked.
 
 Stores that blocked automated requests outright (HTTP 403) or disallowed the page in robots.txt were not added: Better World Books, Biblio, Powell's, Books-A-Million, BooksRun, Alibris and Half Price Books.
 
-**Before enabling a store**, someone on the team should read its terms of use. Many retailers forbid automated price collection even when robots.txt allows it (ThriftBooks does). Turning a store on is one line: `"enabled": true`.
+**Before enabling a new store**, someone on the team should read its terms of use (the four above were reviewed on 2026-12-03). Many retailers forbid automated price collection even when robots.txt allows it (ThriftBooks does). Turning a store on is one line: `"enabled": true`.
 
 **Adding a store**: find its page address for an ISBN (try `/isbn/<isbn>`, `?isbn=<isbn>`, or searching an ISBN and noting where it lands), check robots.txt allows that path, view the page source and look for `application/ld+json` with `"Offer"` and a price, then add an entry with `{isbn}` where the ISBN goes.
 
@@ -72,7 +72,9 @@ Stores that blocked automated requests outright (HTTP 403) or disallowed the pag
 - `Offer` and `AggregateOffer` (`price` or `lowPrice`), prices written as numbers or text like `"$13.67"`.
 - `itemCondition` → new / used / unknown.
 - The ISBN from the offer first, then the product, in any of `gtin13`, `isbn`, `gtin` or `sku`. Offers for **other editions** on the same page are dropped.
-- Skipped: other currencies, out-of-stock offers, rentals, negative or nonsense prices, and links that aren't `http(s)`.
+- Skipped: other currencies, out-of-stock offers, rentals and time-limited digital access, negative or nonsense prices, and links that aren't `http(s)`.
+- "Marketplace" offers (many sellers, any condition) are kept with condition "unknown", whatever the page claims.
+- The same offer listed twice (same seller, price, condition and link) counts once, even if the page gives it two titles.
 
 ## Running it
 

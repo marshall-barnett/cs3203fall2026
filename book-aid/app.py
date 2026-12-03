@@ -30,6 +30,8 @@ BAD_REQUEST = 400
 NOT_FOUND = 404
 FILTER_NAMES = ("condition", "max_price")
 PREVIEW_FLAG = "preview"
+ONLY_PRICED = "only_priced"
+CHECKED = "1"
 
 
 def create_app(service=None) -> Flask:
@@ -70,7 +72,13 @@ def _add_routes(app: Flask) -> None:
 
 def index():
     query = request.args.get("q", "").strip()
-    page = {"q": query, "editions": [], "error": None, "form_action": url_for("index")}
+    page = {
+        "q": query,
+        "editions": [],
+        "error": None,
+        "form_action": url_for("index"),
+        "only_priced": only_priced(request.args),
+    }
     if query:
         try:
             page["editions"] = _editions(query, request.args)
@@ -137,6 +145,16 @@ def _edition_row(book, stored: list, args) -> dict:
         "url": url_for("book_page", isbn=book.isbn, **_active_filters(args)),
         "prices_url": url_for("api_prices", isbn=book.isbn, **{PREVIEW_FLAG: 1}, **_active_filters(args)),
     }
+
+
+def only_priced(args) -> bool:
+    """The "Only show books with prices" box: on unless the visitor unticked it.
+
+    The form sends a hidden "0" before the checkbox's "1", so the last value
+    is the box's state; a first visit with neither means the default, on.
+    """
+    values = args.getlist(ONLY_PRICED)
+    return values[-1] == CHECKED if values else True
 
 
 def _active_filters(args) -> dict:

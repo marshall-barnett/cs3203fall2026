@@ -24,26 +24,47 @@
       // Fill in each edition's current lowest price after the page loads.
       // A few editions are checked at a time so the server isn't flooded.
       const PARALLEL_CHECKS = 3;
+      const ONLY_PRICED = {{ "true" if only_priced else "false" }};
       const rows = [...document.querySelectorAll("tr[data-prices-url]")];
       const status = document.getElementById("price-status");
       let remaining = rows.length;
+      const total = rows.length;
+      let shown = total;
 
       function describe(data) {
         if (data.listings.length) return "$" + data.listings[0].price.toFixed(2);
         return data.unfiltered_count ? "none match filters" : "no prices found";
       }
 
+      async function lowestPrice(row) {
+        try {
+          const response = await fetch(row.dataset.pricesUrl);
+          return response.ok ? await response.json() : null;
+        } catch {
+          return null;
+        }
+      }
+
       async function fill(row) {
         const cell = row.querySelector("[data-price]");
         cell.textContent = "checking\u2026";
-        try {
-          const response = await fetch(row.dataset.pricesUrl);
-          cell.textContent = response.ok ? describe(await response.json()) : "couldn't check";
-        } catch {
-          cell.textContent = "couldn't check";
+        const data = await lowestPrice(row);
+        const priced = data !== null && data.listings.length > 0;
+        if (ONLY_PRICED && !priced) {
+          row.remove();
+          shown -= 1;
+        } else {
+          cell.textContent = data ? describe(data) : "couldn't check";
         }
         remaining -= 1;
-        status.textContent = remaining ? `Checking prices\u2026 ${remaining} left` : "";
+        status.textContent = remaining ? `Checking prices\u2026 ${remaining} left` : finalMessage();
+      }
+
+      function finalMessage() {
+        if (!ONLY_PRICED || shown === total) return "";
+        if (shown) return `Hid ${total - shown} edition(s) with no price.`;
+        document.querySelector("table").hidden = true;
+        return "None of these editions has a price right now. Untick \"Only show books with prices\" to see them all.";
       }
 
       async function worker() {

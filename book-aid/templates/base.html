@@ -19,6 +19,7 @@
     tr.best td { font-weight: 600; background: #f3f8ff; }
     .muted { color: #777; }
     .error { color: #b00020; }
+    .toggle { display: flex; align-items: center; gap: .35rem; font-size: .95rem; }
   </style>
 </head>
 <body>
@@ -34,6 +35,13 @@
     </select>
     <input name="max_price" type="number" step="0.01" min="0" value="{{ filters.get('max_price', '') }}"
            placeholder="Max $" aria-label="Maximum price" data-auto-submit>
+    {% if only_priced is defined %}
+      <input type="hidden" name="only_priced" value="0">
+      <label class="toggle">
+        <input type="checkbox" name="only_priced" value="1" {{ "checked" if only_priced }} data-auto-submit>
+        Only show books with prices
+      </label>
+    {% endif %}
     <button type="submit">Search</button>
   </form>
   {% block content %}{% endblock %}

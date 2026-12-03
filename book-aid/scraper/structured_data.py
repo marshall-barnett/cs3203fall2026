@@ -24,7 +24,10 @@ CURRENCY = "USD"
 NEW_CONDITIONS = {"NewCondition"}
 USED_CONDITIONS = {"UsedCondition", "RefurbishedCondition", "DamagedCondition"}
 UNAVAILABLE = {"OutOfStock", "SoldOut", "Discontinued"}
-RENTAL_WORD = "rental"
+# Offers that aren't buying a book outright: rentals and time-limited digital access.
+NOT_A_PURCHASE = ("rental", "digital access", "access duration")
+# Offers whose listed condition can't be trusted, e.g. "Marketplace" (many sellers, any condition).
+MIXED_CONDITION = ("marketplace",)
 # Offer fields are checked before product fields: a page about one book can
 # list offers for several editions, each with its own ISBN.
 OFFER_ISBN_KEYS = ("gtin13", "isbn", "gtin", "sku")
@@ -54,7 +57,20 @@ def listings_from_page(html: str, page_url: str, store: str) -> list[Listing]:
     for block in _json_ld_blocks(html):
         for product in _products(block):
             listings.extend(_offers_to_listings(product, page_url, store))
-    return list(dict.fromkeys(listings))  # same offer in two blocks counts once
+    return _unique_offers(listings)
+
+
+def _unique_offers(listings: list[Listing]) -> list[Listing]:
+    """Keep the first of any repeated offer, in page order."""
+    seen = {}
+    for listing in listings:
+        seen.setdefault(_offer_key(listing), listing)
+    return list(seen.values())
+
+
+def _offer_key(listing: Listing) -> tuple:
+    """Two offers are the same if seller, price, condition and link match, even if the page titles differ."""
+    return (listing.seller, listing.price, listing.condition, listing.url)
 
 
 def _for_book(listing: Listing, book: BookRef) -> Listing:
@@ -134,11 +150,16 @@ def _as_list(value) -> list:
 
 
 def _is_buyable(offer) -> bool:
-    """In stock and for sale (rentals are skipped: they aren't a purchase price)."""
+    """In stock and a real purchase (rentals and digital access aren't a price for owning the book)."""
     if not isinstance(offer, dict):
         return False
+    in_stock = _short_name(offer.get("availability", "")) not in UNAVAILABLE
+    return in_stock and not _mentions(offer, NOT_A_PURCHASE)
+
+
+def _mentions(offer: dict, phrases: tuple[str, ...]) -> bool:
     words = f"{offer.get('name', '')} {offer.get('description', '')}".lower()
-    return _short_name(offer.get("availability", "")) not in UNAVAILABLE and RENTAL_WORD not in words
+    return any(phrase in words for phrase in phrases)
 
 
 def _offer_to_listing(product: dict, offer: dict, page_url: str, store: str) -> Listing | None:
@@ -151,7 +172,7 @@ def _offer_to_listing(product: dict, offer: dict, page_url: str, store: str) -> 
         isbn=_isbn(offer, OFFER_ISBN_KEYS) or _isbn(product, PRODUCT_ISBN_KEYS),
         seller=_name(offer.get("seller")) or store,
         price=price,
-        condition=_condition(offer.get("itemCondition", "")),
+        condition=_offer_condition(offer),
         url=_offer_url(product, offer, page_url),
         source=store,
     )
@@ -194,6 +215,10 @@ def _name(value) -> str:
     if isinstance(value, dict):
         return str(value.get("name", "")).strip()
     return str(value or "").strip()
+
+
+def _offer_condition(offer: dict) -> str:
+    return UNKNOWN if _mentions(offer, MIXED_CONDITION) else _condition(offer.get("itemCondition", ""))
 
 
 def _condition(value: str) -> str:

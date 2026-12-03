@@ -198,3 +198,22 @@ def test_preview_price_checks_are_not_counted_as_visits(client, service):
 def test_api_prices_reports_how_many_prices_exist_before_filtering(client):
     data = client.get(f"/api/prices/{HOBBIT.isbn}?max_price=1").get_json()
     assert data["listings"] == [] and data["unfiltered_count"] == 2
+
+
+def test_only_priced_box_is_ticked_by_default(client):
+    page = client.get("/?q=hobbit").get_data(as_text=True)
+    assert 'name="only_priced" value="1" checked' in page and "const ONLY_PRICED = true;" in page
+
+
+def test_only_priced_box_can_be_unticked(client):
+    page = client.get("/?q=hobbit&only_priced=0").get_data(as_text=True)
+    assert 'name="only_priced" value="1" checked' not in page and "const ONLY_PRICED = false;" in page
+
+
+def test_ticked_box_wins_over_the_hidden_default(client):
+    page = client.get("/?q=hobbit&only_priced=0&only_priced=1").get_data(as_text=True)
+    assert "const ONLY_PRICED = true;" in page
+
+
+def test_only_priced_box_is_not_on_book_pages(client):
+    assert b'name="only_priced"' not in client.get(f"/book/{HOBBIT.isbn}").data
