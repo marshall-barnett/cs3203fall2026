@@ -3,7 +3,9 @@
   {% if error %}
     <p class="error">{{ error }}</p>
   {% elif q and editions %}
-    <p class="muted">Cheapest edition first. Pick an edition to see its prices. Different editions have different ISBNs and prices.</p>
+    {% include "_sort.html" %}
+    <p class="muted">Sorted by each edition's lowest price, {{ "most expensive" if sort_order == "high" else "cheapest" }} first.
+      Pick an edition to see its prices. Different editions have different ISBNs and prices.</p>
     <table>
       <tr><th>Title</th><th>Author</th><th>ISBN</th><th class="price">Lowest price</th></tr>
       {% for edition in editions %}
@@ -25,6 +27,7 @@
       // A few editions are checked at a time so the server isn't flooded.
       const PARALLEL_CHECKS = 3;
       const ONLY_PRICED = {{ "true" if only_priced else "false" }};
+      const MOST_EXPENSIVE_FIRST = {{ "true" if sort_order == "high" else "false" }};
       const rows = [...document.querySelectorAll("tr[data-prices-url]")];
       const status = document.getElementById("price-status");
       let remaining = rows.length;
@@ -36,10 +39,12 @@
       }
 
       // PriceSort on the page, the same rule as sortEditions in price_sort.py:
-      // once every price is in, editions with a price go first, cheapest first,
-      // and editions without one go last in the order the catalog gave them.
+      // once every price is in, editions with a price go first, in the chosen
+      // order, and editions without one go last in the order the catalog gave them.
       function sortKey(row) {
-        return row.dataset.lowest === "" ? Infinity : Number(row.dataset.lowest);
+        if (row.dataset.lowest === "") return Infinity;
+        const price = Number(row.dataset.lowest);
+        return MOST_EXPENSIVE_FIRST ? -price : price;
       }
 
       function sortRows() {

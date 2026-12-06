@@ -2,7 +2,7 @@
 
 PriceSort only orders results. The cases follow the test-driven development
 plan: correct input, incorrect input, boundary conditions and edge cases for
-sortListings(listings) and sortEditions(editions).
+sortListings(listings, order) and sortEditions(editions, order), in both orders.
 """
 
 import sys
@@ -10,7 +10,7 @@ from dataclasses import replace
 
 import pytest
 
-from price_sort import PriceSorting
+from price_sort import HIGH_TO_LOW, LOW_TO_HIGH, PriceSorting, chosen_order
 
 
 @pytest.fixture
@@ -120,3 +120,34 @@ def test_sort_editions_edge_empty_and_all_unpriced(sorter):
     assert sorter.sortEditions([]) == []
     rows = [edition("a", None), edition("b", None)]
     assert isbns(sorter.sortEditions(rows)) == ["a", "b"]
+
+
+# order: "low" (cheapest first, the default) or "high" (most expensive first)
+
+
+def test_sort_listings_high_to_low_puts_most_expensive_first(sorter, sample_listings):
+    assert prices(sorter.sortListings(sample_listings, HIGH_TO_LOW)) == [89.99, 65.50, 45.00, 12.25]
+
+
+def test_sort_listings_low_to_high_is_the_default(sorter, sample_listings):
+    assert sorter.sortListings(sample_listings) == sorter.sortListings(sample_listings, LOW_TO_HIGH)
+
+
+def test_sort_editions_high_to_low_still_puts_unpriced_editions_last(sorter):
+    rows = [edition("a", None), edition("b", 9.0), edition("c", 30.0), edition("d", None)]
+    assert isbns(sorter.sortEditions(rows, HIGH_TO_LOW)) == ["c", "b", "a", "d"]
+
+
+@pytest.mark.parametrize("bad_order", ["cheapest", "", None])
+def test_unknown_order_is_rejected(sorter, sample_listings, bad_order):
+    with pytest.raises(ValueError):
+        sorter.sortListings(sample_listings, bad_order)
+    with pytest.raises(ValueError):
+        sorter.sortEditions([], bad_order)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [("high", HIGH_TO_LOW), ("low", LOW_TO_HIGH), ("x", LOW_TO_HIGH), (None, LOW_TO_HIGH)]
+)
+def test_chosen_order_falls_back_to_low_to_high(value, expected):
+    assert chosen_order(value) == expected

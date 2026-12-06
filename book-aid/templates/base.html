@@ -34,6 +34,9 @@
         Only show books with prices
       </label>
     {% endif %}
+    {% if sort_order is defined and sort_order != "low" %}
+      <input type="hidden" name="sort" value="{{ sort_order }}">
+    {% endif %}
     <button type="submit">Search</button>
   </form>
   {% block content %}{% endblock %}

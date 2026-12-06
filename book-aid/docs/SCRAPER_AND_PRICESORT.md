@@ -15,7 +15,7 @@ The site shows **current prices for a book across many stores**, new and used. V
 
 1. **Search** (`/?q=calculus stewart`): the catalog (Google Books, with Open Library as backup) turns the words into a list of editions, each with its ISBN-13. The page appears right away with any prices already stored, then fills in every edition's current lowest price by itself, three editions at a time (it calls `/api/prices/<isbn>?preview=1`, which checks stale prices but doesn't count as a visit for the scheduled refresh).
 2. **Book page** (`/book/9780547928227`): shows every store's price for that edition, cheapest first, with "Prices checked ... ago". If the stored prices are older than `refresh_after_minutes`, or the book has never been checked, every store is checked **at the same time** before the page loads, within `search_time_budget_seconds`. A store that is slower than that is skipped for this visit.
-3. **Results are sorted by price (PriceSort).** Search results list the cheapest edition first; editions with no price yet go last, in the catalog's order. The page re-sorts the rows once every edition's live price is in, using the same rule. Each book page lists its prices cheapest first. "Only show books with prices" (ticked by default) removes any edition whose check finds no price; untick it to see every edition. Deciding which books match the search is the BookFilter component's job (`book_search.py`), not PriceSort's.
+3. **Results are sorted by price (PriceSort).** A "Sort by" dropdown on the results and book pages picks *Price: low to high* (the default) or *Price: high to low*, and the choice carries over to book pages and new searches. Search results are ordered by each edition's lowest price; editions with no price yet always go last, in the catalog's order. The page re-sorts the rows once every edition's live price is in, using the same rule. Each book page lists its prices in the chosen order and highlights the cheapest. "Only show books with prices" (ticked by default) removes any edition whose check finds no price; untick it to see every edition. Deciding which books match the search is the BookFilter component's job (`book_search.py`), not PriceSort's.
 4. **Scheduled refresh**: books people look at are re-checked when their prices get old, most-viewed first, so popular books are already fresh when someone asks.
 
 Searching by **ISBN** instead of by title makes every store's answer refer to the exact same edition, so the comparison is fair.
@@ -39,7 +39,7 @@ Browser ──► app.py (Flask)
         ListingRepository (database.py) ── SQLite: books (ISBN, views, last checked) + listings
               │
               ▼
-        PriceSorting (price_sort.py) ── sortEditions (search results) / sortListings (each book's prices)
+        PriceSorting (price_sort.py) ── sortEditions (search results) / sortListings (each book's prices), low→high or high→low
 ```
 
 Each file has one job (Single Responsibility Principle). Every source is a separate class with the same `lookup(book)` method (Adapter pattern), so adding or removing a store never touches the others. This matches the team's layered modular monolith architecture.
@@ -136,7 +136,7 @@ About 250 tests, run from `book-aid/` with `pytest -v`:
 
 | File | What it covers |
 |---|---|
-| `test_price_sort.py`, `../unit-tests/test_price_sort.py` | sortListings and sortEditions: correct, incorrect, boundary and edge cases (M5-S4 plan) |
+| `test_price_sort.py`, `../unit-tests/test_price_sort.py` | sortListings and sortEditions in both orders: correct, incorrect, boundary and edge cases (M5-S4 plan) |
 | `test_isbn.py` | ISBN-10/13 validation, conversion, dashes, `X` check digits |
 | `test_catalog.py` | Title and ISBN searches, Open Library fallback, duplicates, result cap |
 | `test_google_books.py`, `test_ebay.py` | API parsing, currency and condition rules, auth headers, query parameters |

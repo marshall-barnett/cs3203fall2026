@@ -1,0 +1,14 @@
+{# PriceSort's "Sort by" dropdown. It re-loads the current page with ?sort=...,
+   keeping everything else in the address (the search, the book). #}
+<form method="get" class="sort">
+  {% for name, value in request.args.items(multi=True) if name != "sort" %}
+    <input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
+  <label>Sort by
+    <select name="sort" data-auto-submit>
+      {% for value, label in sort_orders.items() %}
+        <option value="{{ value }}" {{ "selected" if sort_order == value }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+</form>

@@ -14,7 +14,7 @@ import unittest
 from dataclasses import replace
 
 from listing import Listing
-from price_sort import PriceSorting
+from price_sort import HIGH_TO_LOW, PriceSorting
 
 BOOKS = [
     Listing("Calculus: Early Transcendentals", "James Stewart", "9781285741550", "BookBarn", 89.99),
@@ -64,6 +64,19 @@ class TestPriceSort(unittest.TestCase):
     def test_edge_unpriced_editions_keep_catalog_order(self):
         rows = [edition("a", None), edition("b", 3.0), edition("c", None)]
         self.assertEqual([row["isbn"] for row in self.sorter.sortEditions(rows)], ["b", "a", "c"])
+
+    # Both methods: order="high" (most expensive first)
+    def test_valid_high_to_low(self):
+        prices = [book.price for book in self.sorter.sortListings(BOOKS, HIGH_TO_LOW)]
+        self.assertEqual(prices, [89.99, 65.50, 45.00])
+
+    def test_invalid_order(self):
+        with self.assertRaises(ValueError):
+            self.sorter.sortListings(BOOKS, "cheapest")
+
+    def test_edge_high_to_low_keeps_unpriced_last(self):
+        rows = [edition("a", None), edition("b", 3.0), edition("c", 9.0)]
+        self.assertEqual([row["isbn"] for row in self.sorter.sortEditions(rows, HIGH_TO_LOW)], ["c", "b", "a"])
 
 
 if __name__ == "__main__":

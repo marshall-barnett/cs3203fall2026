@@ -190,3 +190,49 @@ def test_book_page_prices_are_sorted_by_price_sort(client, service):
     service.listings = [listing(10.99, NEW, "Example Store"), listing(7.25, USED, "UsedShelf")]
     page = client.get(f"/book/{HOBBIT.isbn}").get_data(as_text=True)
     assert page.index("$7.25") < page.index("$10.99")
+
+
+def test_results_page_has_a_sort_by_dropdown_defaulting_to_low_to_high(client):
+    page = client.get("/?q=hobbit").get_data(as_text=True)
+    assert 'name="sort"' in page and '<option value="low" selected>' in page
+    assert "const MOST_EXPENSIVE_FIRST = false;" in page
+
+
+def test_search_results_can_be_sorted_high_to_low(client, service):
+    deluxe = listing(3.00, NEW, "PageTurner")
+    service.stored_prices = lambda isbn: [deluxe] if isbn == "9780618260300" else service.listings
+    page = client.get("/?q=hobbit&sort=high").get_data(as_text=True)
+    assert page.index("/book/9780547928227") < page.index("/book/9780618260300")
+    assert '<option value="high" selected>' in page and "const MOST_EXPENSIVE_FIRST = true;" in page
+
+
+def test_sort_dropdown_keeps_the_search(client):
+    page = client.get("/?q=hobbit").get_data(as_text=True)
+    assert '<input type="hidden" name="q" value="hobbit">' in page
+
+
+def test_high_to_low_carries_over_to_book_pages_and_new_searches(client):
+    page = client.get("/?q=hobbit&sort=high").get_data(as_text=True)
+    assert "/book/9780547928227?sort=high" in page
+    assert '<input type="hidden" name="sort" value="high">' in page
+
+
+def test_book_page_can_be_sorted_high_to_low_and_still_marks_the_cheapest(client):
+    page = client.get(f"/book/{HOBBIT.isbn}?sort=high").get_data(as_text=True)
+    assert page.index("$10.99") < page.index("$7.25") and "most expensive first" in page
+    assert '<tr class="best">\n          <td class="price">$7.25' in page
+
+
+def test_unknown_sort_value_falls_back_to_low_to_high(client):
+    page = client.get(f"/book/{HOBBIT.isbn}?sort=sideways").get_data(as_text=True)
+    assert page.index("$7.25") < page.index("$10.99")
+
+
+def test_api_search_accepts_sort(client):
+    data = client.get("/api/search?q=hobbit&sort=high").get_json()
+    assert data[0]["cheapest_price"] == 7.25 and data[0]["url"] == "/book/9780547928227?sort=high"
+
+
+def test_price_preview_stays_cheapest_first_when_sorting_high_to_low(client):
+    page = client.get("/?q=hobbit&sort=high").get_data(as_text=True)
+    assert 'data-prices-url="/api/prices/9780547928227?preview=1"' in page

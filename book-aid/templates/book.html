@@ -9,10 +9,12 @@
   </p>
 
   {% if listings %}
+    {% include "_sort.html" %}
+    {% set lowest = listings|map(attribute="price")|min %}
     <table>
       <tr><th class="price">Price</th><th>Condition</th><th>Seller</th><th>Store</th><th></th></tr>
       {% for listing in listings %}
-        <tr class="{{ 'best' if loop.first }}">
+        <tr class="{{ 'best' if listing.price == lowest }}">
           <td class="price">${{ "%.2f"|format(listing.price) }}</td>
           <td>{{ listing.condition|capitalize }}</td>
           <td>{{ listing.seller }}</td>
@@ -21,7 +23,7 @@
         </tr>
       {% endfor %}
     </table>
-    <p class="muted">{{ listings|length }} price(s), cheapest first. Prices are in US dollars and may not include shipping.</p>
+    <p class="muted">{{ listings|length }} price(s), {{ "most expensive" if sort_order == "high" else "cheapest" }} first. Prices are in US dollars and may not include shipping.</p>
   {% else %}
     <p>No prices found for this edition right now.</p>
   {% endif %}
