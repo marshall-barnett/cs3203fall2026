@@ -1,6 +1,37 @@
 # Best Price Book Aid
 
-A small Flask app that searches book listings (from `books.csv`) and shows the cheapest first.
+A Flask app that shows current prices for a book across many stores, cheapest first.
+
+## Code map
+
+The two components (Marshall Barnett, Group G) and the files each one owns:
+
+| Component | What it does | Files | Tests |
+|---|---|---|---|
+| **PriceSort** | Filters stored listings by max price or title keyword, cheapest first (`PriceSorting.fetchPrice`, `fetchTitleKeyword`) | `price_sort.py` | `tests/test_price_sort.py` |
+| **Scraper** | Finds a book's editions, checks every store for each ISBN, and saves the prices | `scraper/` (package), `database.py`, `isbn.py` | `tests/test_scraper_*.py`, `test_fetcher.py`, `test_stores.py`, `test_structured_data.py`, `test_catalog.py`, `test_google_books.py`, `test_ebay.py`, `test_refresher.py`, `test_database.py`, `test_isbn.py`, `test_cli.py` |
+
+PriceSort is one file because sorting is one small job. The scraper is a folder
+because it has several separate parts:
+
+| `scraper/` module | Job |
+|---|---|
+| `service.py` | Entry point: `PriceService` decides when prices are stale and checks all stores in parallel |
+| `catalog.py` | Turns search words into editions and ISBNs (Google Books, Open Library backup) |
+| `fetcher.py` | `PoliteFetcher`: robots.txt, rate limit, timeout and size limit for every request |
+| `stores.py`, `stores.json` | Store registry: which sites are checked |
+| `structured_data.py` | Reads prices from a store page's schema.org data |
+| `google_books.py`, `ebay.py` | Official-API sources |
+| `refresher.py` | Scheduled re-check of popular books |
+| `wiring.py` | Builds a ready-to-use `PriceService` |
+| `__main__.py` | Command line: `python -m scraper find / prices / refresh` |
+
+Shared by both components (not owned by either): `listing.py` (the `Listing`
+record and `sort_by_price`), `validation.py` (input checks) and
+`security_settings.py` with `config/*.json` (the CWE-547 settings; see
+[docs/SECURITY_CONSTANTS.md](docs/SECURITY_CONSTANTS.md)). The website itself is
+`app.py` and `templates/`. More detail:
+[docs/SCRAPER_AND_PRICESORT.md](docs/SCRAPER_AND_PRICESORT.md).
 
 ## Run locally
 
