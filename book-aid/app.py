@@ -10,25 +10,22 @@ JSON API
                      the search page uses this to fill in each edition's price)
   /health            health check for Render / CI
 
-The condition and max-price filters are part of the search itself: they are
-sent with every search, applied to the lowest price shown for each edition,
-and carried along to the edition's price page.
+PriceSort (price_sort.py) puts the results in price order: the search results
+by each edition's lowest price, and each book's prices. The "Sort by" dropdown
+(?sort=low or ?sort=high) picks cheapest or most expensive first.
 """
 
 import os
 from dataclasses import asdict
 
-from flask import Flask, abort, current_app, jsonify, redirect, render_template, request, url_for
+from flask import Flask, abort, current_app, jsonify, render_template, request, url_for
 
-from listing import CONDITIONS
-from price_sort import PriceSorting
-from validation import validate_price
+from price_sort import LOW_TO_HIGH, SORT_ORDERS, PriceSorting, chosen_order
 
 SERVICE_KEY = "price_service"
 DEFAULT_PORT = 5000
 BAD_REQUEST = 400
 NOT_FOUND = 404
-FILTER_NAMES = ("condition", "max_price")
 PREVIEW_FLAG = "preview"
 ONLY_PRICED = "only_priced"
 CHECKED = "1"
@@ -72,30 +69,29 @@ def _add_routes(app: Flask) -> None:
 
 def index():
     query = request.args.get("q", "").strip()
+    order = chosen_order(request.args.get("sort"))
     page = {
         "q": query,
         "editions": [],
         "error": None,
-        "form_action": url_for("index"),
         "only_priced": only_priced(request.args),
+        "sort_order": order,
+        "sort_orders": SORT_ORDERS,
     }
     if query:
         try:
-            page["editions"] = _editions(query, request.args)
+            page["editions"] = _editions(query, order)
         except (TypeError, ValueError) as error:
             page["error"] = str(error)
-    return render_template("index.html", **page, **_filter_context())
+    return render_template("index.html", **page)
 
 
 def book_page(isbn):
-    if request.args.get("q", "").strip():  # a new search typed on a book page
-        return redirect(url_for("index", **request.args.to_dict()))
     try:
         view = _prices_view(isbn, request.args)
     except ValueError:
         abort(NOT_FOUND)
-    action = url_for("book_page", isbn=view["book"].isbn)
-    return render_template("book.html", **view, q="", form_action=action, **_filter_context())
+    return render_template("book.html", **view, q="", sort_orders=SORT_ORDERS)
 
 
 # JSON API
@@ -103,7 +99,7 @@ def book_page(isbn):
 
 def api_search():
     try:
-        return jsonify(_editions(request.args.get("q", ""), request.args))
+        return jsonify(_editions(request.args.get("q", ""), chosen_order(request.args.get("sort"))))
     except (TypeError, ValueError) as error:
         return jsonify({"error": str(error)}), BAD_REQUEST
 
@@ -118,7 +114,6 @@ def api_prices(isbn):
             "book": asdict(view["book"]),
             "checked_at": view["checked_at"].isoformat() if view["checked_at"] else None,
             "listings": [asdict(listing) for listing in view["listings"]],
-            "unfiltered_count": view["unfiltered_count"],
         }
     )
 
@@ -130,21 +125,26 @@ def health():
 # Shared logic
 
 
-def _editions(query: str, args) -> list[dict]:
-    """Matching editions, each with its lowest stored price that fits the filters (no live check here)."""
+def _editions(query: str, order: str = LOW_TO_HIGH) -> list[dict]:
+    """Matching editions with their lowest stored price (no live check here), sorted by PriceSort."""
     service = _service()
-    return [_edition_row(book, service.stored_prices(book.isbn), args) for book in service.find_books(query)]
+    rows = [_edition_row(book, service.stored_prices(book.isbn), order) for book in service.find_books(query)]
+    return PriceSorting().sortEditions(rows, order)
 
 
-def _edition_row(book, stored: list, args) -> dict:
-    matching = filter_listings(stored, args)
+def _edition_row(book, stored: list, order: str) -> dict:
+    listings = PriceSorting().sortListings(stored)  # always low to high: the first one is the cheapest
     return {
         **asdict(book),
-        "cheapest_price": matching[0].price if matching else None,
-        "has_prices": bool(stored),
-        "url": url_for("book_page", isbn=book.isbn, **_active_filters(args)),
-        "prices_url": url_for("api_prices", isbn=book.isbn, **{PREVIEW_FLAG: 1}, **_active_filters(args)),
+        "cheapest_price": listings[0].price if listings else None,
+        "url": url_for("book_page", isbn=book.isbn, **_sort_arg(order)),
+        "prices_url": url_for("api_prices", isbn=book.isbn, **{PREVIEW_FLAG: 1}),
     }
+
+
+def _sort_arg(order: str) -> dict:
+    """?sort=... for links, left out when it is the default (low to high)."""
+    return {} if order == LOW_TO_HIGH else {"sort": order}
 
 
 def only_priced(args) -> bool:
@@ -157,42 +157,19 @@ def only_priced(args) -> bool:
     return values[-1] == CHECKED if values else True
 
 
-def _active_filters(args) -> dict:
-    return {name: args[name] for name in FILTER_NAMES if args.get(name)}
-
-
-def _filter_context() -> dict:
-    return {"conditions": CONDITIONS, "filters": _active_filters(request.args)}
-
-
 def _prices_view(isbn: str, args) -> dict:
     service = _service()
     book = service.book(isbn)
     listings = service.prices_for(book.isbn, count_visit=not args.get(PREVIEW_FLAG))
+    order = chosen_order(args.get("sort"))
     return {
         "book": book,
         "title": book.title or (listings[0].title if listings else book.isbn),
-        "listings": filter_listings(listings, args),
-        "unfiltered_count": len(listings),
+        "listings": PriceSorting().sortListings(listings, order),
+        "sort_order": order,
         "checked_at": service.last_checked_at(book.isbn),
         "sources": service.source_names,
     }
-
-
-def filter_listings(listings, args) -> list:
-    """Optional ?condition=new|used and ?max_price=... filters (max price uses PriceSort)."""
-    condition = args.get("condition", "")
-    if condition in CONDITIONS:
-        listings = [listing for listing in listings if listing.condition == condition]
-    max_price = _price_or_none(args.get("max_price"))
-    return PriceSorting(listings).fetchPrice(max_price) if max_price is not None else listings
-
-
-def _price_or_none(value):
-    try:
-        return validate_price(float(value))
-    except (TypeError, ValueError):
-        return None
 
 
 app = create_app()

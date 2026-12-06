@@ -1,45 +1,89 @@
-"""PriceSort component: sort books by price and subject.
+"""PriceSort component: puts search results in price order.
 
-Design (Canvas M5-S1 "Units Implementation", Group G, Marshall Barnett):
+Design (Group G, Marshall Barnett):
   Feature name: PriceSort       Class: PriceSorting
-  Methods:      fetchPrice(price), fetchTitleKeyword(keyword)
-  Variables:    priceAmt, keyword
+  Methods:      sortListings(listings, order), sortEditions(editions, order)
 
-The method and variable names keep the camelCase spelling from that design
-document so the code matches what was submitted.
+PriceSort only decides the ORDER results are shown in. It does not decide which
+books match a search; that is the BookFilter component (book_search.py).
 
-Behaviour follows the M5-S4 test-driven development plan: a value of the wrong
-type raises TypeError, and an out-of-range value raises ValueError. The keyword
-length limit comes from the SecurityPolicy (CWE-547), not a number written here.
+  sortListings  one edition's prices across every store
+                (the book page and the price preview on the search page)
+  sortEditions  the search results, by each edition's lowest price; editions
+                with no price yet always go last, in the order the catalog
+                returned them
+
+order is "low" (cheapest first, the default) or "high" (most expensive first);
+the "Sort by" dropdown on the results and book pages chooses it.
+
+The method names use camelCase to match the team's design documents.
+
+Behaviour follows the test-driven development plan: a value of the wrong type
+raises TypeError, and an unusable price (negative or NaN) or an unknown order
+raises ValueError.
 """
 
-from database import ListingRepository
-from listing import Listing, sort_by_price
-from security_settings import SecurityPolicy, get_policy
-from validation import validate_keyword, validate_price
+from listing import Listing
+from validation import validate_price
+
+LOW_TO_HIGH = "low"
+HIGH_TO_LOW = "high"
+# "Sort by" dropdown choices, in the order the dropdown shows them: value -> label.
+SORT_ORDERS = {LOW_TO_HIGH: "Price: low to high", HIGH_TO_LOW: "Price: high to low"}
+PRICE_KEY = "cheapest_price"
+SEQUENCE_TYPES = (list, tuple)
 
 
 class PriceSorting:
-    """Find the cheapest listings by price limit or by title keyword."""
+    """Sorts listings and search results by price, in either direction."""
 
-    def __init__(self, listings, policy: SecurityPolicy | None = None):
-        self._listings = list(listings)
-        self._policy = policy or get_policy()
+    def sortListings(self, listings, order=LOW_TO_HIGH) -> list[Listing]:
+        """Listings in price order; equal prices are ordered by seller name."""
+        _check_sequence(listings, "listings")
+        direction = _direction(order)
+        for listing in listings:
+            validate_price(listing.price)
+        return sorted(listings, key=lambda listing: (direction * listing.price, listing.seller.lower()))
 
-    def fetchPrice(self, price) -> list[Listing]:
-        """Listings that cost at most `price`, cheapest first."""
-        priceAmt = validate_price(price)
-        matches = [listing for listing in self._listings if listing.price <= priceAmt]
-        return sort_by_price(matches)
+    def sortEditions(self, editions, order=LOW_TO_HIGH) -> list[dict]:
+        """Search results in order of each edition's "cheapest_price".
 
-    def fetchTitleKeyword(self, keyword) -> list[Listing]:
-        """Listings whose title contains `keyword` (any case), cheapest first."""
-        keyword = validate_keyword(keyword, self._policy)
-        matches = [listing for listing in self._listings if keyword in listing.title.lower()]
-        return sort_by_price(matches)
+        An edition whose price is None (not checked yet, or no store has it)
+        goes after every priced edition, whichever the order. Python's sort is
+        stable, so editions with the same price, and all the unpriced ones,
+        keep the catalog's order.
+        """
+        _check_sequence(editions, "editions")
+        direction = _direction(order)
+        for edition in editions:
+            _check_edition_price(edition)
+        return sorted(editions, key=lambda edition: _edition_order(edition, direction))
 
 
-def from_database(repository: ListingRepository | None = None) -> PriceSorting:
-    """A PriceSorting over everything the scraper has stored."""
-    repository = repository or ListingRepository()
-    return PriceSorting(repository.all_listings())
+def chosen_order(value) -> str:
+    """The dropdown's order, or low-to-high if the value isn't one of the choices."""
+    return value if value in SORT_ORDERS else LOW_TO_HIGH
+
+
+def _direction(order) -> int:
+    """1 to sort cheapest first, -1 to sort most expensive first."""
+    if order not in SORT_ORDERS:
+        raise ValueError(f"order must be one of {', '.join(SORT_ORDERS)}, not {order!r}")
+    return -1 if order == HIGH_TO_LOW else 1
+
+
+def _check_sequence(value, name: str) -> None:
+    if not isinstance(value, SEQUENCE_TYPES):
+        raise TypeError(f"{name} must be a list, not {type(value).__name__}")
+
+
+def _check_edition_price(edition) -> None:
+    if not isinstance(edition, dict) or PRICE_KEY not in edition:
+        raise TypeError(f'each edition must be a dict with a "{PRICE_KEY}" key')
+    if edition[PRICE_KEY] is not None:
+        validate_price(edition[PRICE_KEY])
+
+
+def _edition_order(edition: dict, direction: int) -> tuple[bool, float]:
+    price = edition[PRICE_KEY]
+    return (price is None, direction * (price or 0.0))

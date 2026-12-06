@@ -59,7 +59,9 @@ Other hosts also work: the `Procfile` suits Railway/Heroku, and the `Dockerfile`
 ## Endpoints
 
 - `/` search page
-- `/api/search?q=dune&field=title&max_price=12` JSON results
+- `/book/<isbn>` one edition's prices, cheapest first
+- `/api/search?q=dune` JSON results, cheapest edition first
+- `/api/prices/<isbn>` JSON prices for one edition
 - `/health` health check
 
 Replace `books.csv` with your scraped data (columns: title, author, isbn, seller, price).

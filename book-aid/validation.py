@@ -1,7 +1,9 @@
-"""Input checks shared by the scraper and PriceSort.
+"""Input checks shared across the app.
 
-The length limit comes from the SecurityPolicy (CWE-547), so the scraper and
-PriceSort can never disagree about what a valid keyword is.
+validate_keyword is used wherever a search is accepted (the scraper's catalog
+lookup); its length limit comes from the SecurityPolicy (CWE-547), so no two
+places can disagree about what a valid keyword is. validate_price is used by
+PriceSort to reject prices it cannot sort.
 """
 
 import math
