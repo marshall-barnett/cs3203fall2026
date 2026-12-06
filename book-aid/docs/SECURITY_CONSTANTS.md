@@ -26,11 +26,11 @@ A web scraper and a search component are full of security-relevant numbers:
 | Parallel requests | Caps how many connections one page view can open at once | `scraper/service.py` |
 | Time budget per check | Stops slow stores from tying up the web server (denial of service) | `scraper/service.py` |
 | Refresh age and batch size | Limit how often we contact stores, so we aren't blocked or abusive | `scraper/service.py`, `database.py` |
-| Maximum keyword length | Input validation; the same rule must apply in the scraper **and** PriceSort | `validation.py` (used by both) |
+| Maximum keyword length | Input validation; every place that accepts a search must apply the same rule | `validation.py` |
 | Allowed URL schemes | Stops `file://` or other schemes being fetched | `scraper/fetcher.py` |
 | Obey robots.txt | Respects each site's rules for bots | `scraper/fetcher.py` |
 
-The keyword limit shows the danger well. If PriceSort checked `len(keyword) > 255` and the scraper checked `> 200`, a keyword could pass one check and fail the other. Here, both call the same `validate_keyword()`, which reads one setting.
+The keyword limit shows the danger well. If one part of the app checked `len(keyword) > 255` and another checked `> 200`, a keyword could pass one check and fail the other. Here, every check calls the same `validate_keyword()`, which reads one setting. PriceSort's price checks likewise go through the shared `validate_price()`.
 
 ## How the code follows CWE-547
 
@@ -39,7 +39,7 @@ The keyword limit shows the danger well. If PriceSort checked `len(keyword) > 25
 3. **Environment overrides without code changes.** Any setting can be changed at deploy time, e.g. `BOOKAID_REQUEST_TIMEOUT_SECONDS=5`.
 4. **Hard limits enforced in code.** `LIMITS` in `security_settings.py` sets a safe floor and ceiling for each number. A config file or variable outside the range stops the app at startup with `InvalidPolicyError`, so security can never be weakened by accident (this also guards against CWE-1188, insecure defaults).
 5. **Automated check in CI.** `tests/test_cwe547_no_magic_numbers.py` parses every scraper, PriceSort and website file and fails the build if it finds a number other than 0 or 1 that isn't a named `UPPER_CASE` constant. It runs on every push with the rest of `pytest`. (It caught a bare `404` in `app.py` during development, which is now the named `NOT_FOUND`.)
-6. **Tests prove the settings are really used.** For example, `test_changing_the_policy_changes_the_wait` doubles the delay setting and checks that the fetcher waits twice as long, and the PriceSort boundary tests read `policy.max_keyword_length` instead of repeating 255.
+6. **Tests prove the settings are really used.** For example, `test_changing_the_policy_changes_the_wait` doubles the delay setting and checks that the fetcher waits twice as long, and the keyword-length tests read `policy.max_keyword_length` instead of repeating 255.
 
 ## Settings reference
 

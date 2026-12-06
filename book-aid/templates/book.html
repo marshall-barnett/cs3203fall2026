@@ -23,6 +23,6 @@
     </table>
     <p class="muted">{{ listings|length }} price(s), cheapest first. Prices are in US dollars and may not include shipping.</p>
   {% else %}
-    <p>{{ "No prices match these filters." if filters else "No prices found for this edition right now." }}</p>
+    <p>No prices found for this edition right now.</p>
   {% endif %}
 {% endblock %}

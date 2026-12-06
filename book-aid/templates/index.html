@@ -3,17 +3,17 @@
   {% if error %}
     <p class="error">{{ error }}</p>
   {% elif q and editions %}
-    <p class="muted">Pick an edition to see its prices. Different editions have different ISBNs and prices.</p>
+    <p class="muted">Cheapest edition first. Pick an edition to see its prices. Different editions have different ISBNs and prices.</p>
     <table>
       <tr><th>Title</th><th>Author</th><th>ISBN</th><th class="price">Lowest price</th></tr>
       {% for edition in editions %}
-        <tr data-prices-url="{{ edition.prices_url }}">
+        <tr data-prices-url="{{ edition.prices_url }}" data-order="{{ loop.index0 }}"
+            data-lowest="{{ edition.cheapest_price if edition.cheapest_price is not none else '' }}">
           <td><a href="{{ edition.url }}">{{ edition.title or edition.isbn }}</a></td>
           <td>{{ edition.author }}</td>
           <td>{{ edition.isbn }}</td>
           <td class="price" data-price>
             {% if edition.cheapest_price is not none %}${{ "%.2f"|format(edition.cheapest_price) }}
-            {% elif edition.has_prices %}<span class="muted">none match filters</span>
             {% else %}check prices{% endif %}
           </td>
         </tr>
@@ -32,8 +32,20 @@
       let shown = total;
 
       function describe(data) {
-        if (data.listings.length) return "$" + data.listings[0].price.toFixed(2);
-        return data.unfiltered_count ? "none match filters" : "no prices found";
+        return data.listings.length ? "$" + data.listings[0].price.toFixed(2) : "no prices found";
+      }
+
+      // PriceSort on the page, the same rule as sortEditions in price_sort.py:
+      // once every price is in, editions with a price go first, cheapest first,
+      // and editions without one go last in the order the catalog gave them.
+      function sortKey(row) {
+        return row.dataset.lowest === "" ? Infinity : Number(row.dataset.lowest);
+      }
+
+      function sortRows() {
+        const shownRows = [...document.querySelectorAll("tr[data-prices-url]")];
+        shownRows.sort((a, b) => sortKey(a) - sortKey(b) || a.dataset.order - b.dataset.order);
+        shownRows.forEach((row) => row.parentNode.appendChild(row));
       }
 
       async function lowestPrice(row) {
@@ -55,8 +67,10 @@
           shown -= 1;
         } else {
           cell.textContent = data ? describe(data) : "couldn't check";
+          row.dataset.lowest = priced ? data.listings[0].price : "";
         }
         remaining -= 1;
+        if (!remaining) sortRows();
         status.textContent = remaining ? `Checking prices\u2026 ${remaining} left` : finalMessage();
       }
 

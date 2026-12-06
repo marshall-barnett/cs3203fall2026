@@ -6,7 +6,7 @@ from fakes import FakeResponse, FakeSession, fixture_text
 
 from app import create_app
 from database import ListingRepository
-from price_sort import from_database
+from price_sort import PriceSorting
 from scraper.catalog import BookCatalog
 from scraper.fetcher import PoliteFetcher
 from scraper.google_books import GoogleBooksSource
@@ -48,5 +48,5 @@ def test_search_then_book_page_shows_prices_from_every_store(tmp_path, policy):
     for price in ("$8.99", "$16.69", "$22.29"):
         assert price in book_page
     assert book_page.index("$8.99") < book_page.index("$16.69")
-    assert from_database(repository).fetchPrice(10.0)[0].seller == "Google Play Books"
+    assert PriceSorting().sortListings(repository.listings_for("9780547928227"))[0].seller == "Google Play Books"
     assert STORE_ROBOTS in [call["url"] for call in session.calls]

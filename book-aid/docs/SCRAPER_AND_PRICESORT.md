@@ -6,7 +6,7 @@ These are Marshall's two components, as assigned in the Canvas module activities
 
 | Component | Canvas source | Files |
 |---|---|---|
-| **PriceSort**: sort books by price and subject | M5-S1 Units Implementation, M5-S4 Test-Driven Development | `price_sort.py` |
+| **PriceSort**: put search results and each book's prices in price order | M5-S1 Units Implementation, M5-S4 Test-Driven Development | `price_sort.py` |
 | **Web/Data Scraping Component** | M7-S3 Cloud Software Architecture, M10-S2 Components SLA (99% monthly) | `scraper/`, `database.py`, `isbn.py` |
 
 ## What the site does
@@ -15,7 +15,7 @@ The site shows **current prices for a book across many stores**, new and used. V
 
 1. **Search** (`/?q=calculus stewart`): the catalog (Google Books, with Open Library as backup) turns the words into a list of editions, each with its ISBN-13. The page appears right away with any prices already stored, then fills in every edition's current lowest price by itself, three editions at a time (it calls `/api/prices/<isbn>?preview=1`, which checks stale prices but doesn't count as a visit for the scheduled refresh).
 2. **Book page** (`/book/9780547928227`): shows every store's price for that edition, cheapest first, with "Prices checked ... ago". If the stored prices are older than `refresh_after_minutes`, or the book has never been checked, every store is checked **at the same time** before the page loads, within `search_time_budget_seconds`. A store that is slower than that is skipped for this visit.
-3. **Filters are part of the search.** "Only show books with prices" (ticked by default) removes any edition whose check finds no price, so every row shown has one; untick it to see every edition. The search bar also has a condition (new/used) and maximum-price filter that apply as soon as they change, with no separate Filter button. They narrow the "lowest known price" on the results page, carry over to the edition's price page, and stay set when you search again. The max-price filter runs through PriceSort's `fetchPrice`.
+3. **Results are sorted by price (PriceSort).** Search results list the cheapest edition first; editions with no price yet go last, in the catalog's order. The page re-sorts the rows once every edition's live price is in, using the same rule. Each book page lists its prices cheapest first. "Only show books with prices" (ticked by default) removes any edition whose check finds no price; untick it to see every edition. Deciding which books match the search is the BookFilter component's job (`book_search.py`), not PriceSort's.
 4. **Scheduled refresh**: books people look at are re-checked when their prices get old, most-viewed first, so popular books are already fresh when someone asks.
 
 Searching by **ISBN** instead of by title makes every store's answer refer to the exact same edition, so the comparison is fair.
@@ -39,7 +39,7 @@ Browser ──► app.py (Flask)
         ListingRepository (database.py) ── SQLite: books (ISBN, views, last checked) + listings
               │
               ▼
-        PriceSorting (price_sort.py) ── fetchPrice / fetchTitleKeyword (the book page's max-price filter uses it)
+        PriceSorting (price_sort.py) ── sortEditions (search results) / sortListings (each book's prices)
 ```
 
 Each file has one job (Single Responsibility Principle). Every source is a separate class with the same `lookup(book)` method (Adapter pattern), so adding or removing a store never touches the others. This matches the team's layered modular monolith architecture.
@@ -128,7 +128,7 @@ See [SECURITY_CONSTANTS.md](SECURITY_CONSTANTS.md) for how both components follo
 - `ruff` lints every push, including the McCabe rule with a **maximum complexity of 5** per function. (`book_search.py` predates the rule and is exempted.)
 - Every function in these components scores **grade A** with `radon` (average cyclomatic complexity about 2.3). Check with `pip install radon && radon cc -s -a price_sort.py database.py isbn.py validation.py security_settings.py app.py scraper`.
 - Small functions, early returns, descriptive names, docstrings, frozen dataclasses for data, no duplicated rules.
-- PriceSort keeps the camelCase names (`fetchPrice`, `fetchTitleKeyword`, `priceAmt`) from the Canvas design document.
+- PriceSort uses camelCase method names (`sortListings`, `sortEditions`) to match the team's design documents. It replaced the earlier `fetchPrice` (max-price filter) and `fetchTitleKeyword` (title search) methods, because filtering and searching belong to BookFilter.
 
 ## Tests
 
@@ -136,7 +136,7 @@ About 250 tests, run from `book-aid/` with `pytest -v`:
 
 | File | What it covers |
 |---|---|
-| `test_price_sort.py`, `../unit-tests/test_price_sort.py` | fetchPrice and fetchTitleKeyword: correct, incorrect, boundary and edge cases (M5-S4 plan) |
+| `test_price_sort.py`, `../unit-tests/test_price_sort.py` | sortListings and sortEditions: correct, incorrect, boundary and edge cases (M5-S4 plan) |
 | `test_isbn.py` | ISBN-10/13 validation, conversion, dashes, `X` check digits |
 | `test_catalog.py` | Title and ISBN searches, Open Library fallback, duplicates, result cap |
 | `test_google_books.py`, `test_ebay.py` | API parsing, currency and condition rules, auth headers, query parameters |
