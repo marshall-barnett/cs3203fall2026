@@ -68,7 +68,7 @@ The sources are chosen ahead of time, in `scraper/stores.json` plus the API sour
 
 | Source | Copies | Status |
 |---|---|---|
-| Google Books API | new (Google Play ebooks) | **On.** Official API. Works without a key, but keyless requests share one quota with the whole internet and often get HTTP 429, so set a free `GOOGLE_BOOKS_API_KEY` |
+| Google Books API | eBook (Google Play) | **On.** Official API. Looks up the exact ISBN, then the eBook of the same book (same main title and author, its own ISBN), shown on the printed edition's page labelled "eBook". Works without a key, but keyless requests share one quota with the whole internet and often get HTTP 429, so set a free `GOOGLE_BOOKS_API_KEY` |
 | eBay Browse API | used and new, from many sellers | **On when keys are set.** Free eBay developer account; set `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` as environment variables or Render/GitHub secrets |
 | Bookshop.org | new | **Off:** terms reviewed, but it blocks the scraper with HTTP 403 (bot protection) |
 | AbeBooks | used and new (lowest of each) | **On.** Verified; terms reviewed by the team |

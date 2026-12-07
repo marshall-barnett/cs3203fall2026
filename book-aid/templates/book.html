@@ -16,7 +16,7 @@
       {% for listing in listings %}
         <tr class="{{ 'best' if listing.price == lowest }}">
           <td class="price">${{ "%.2f"|format(listing.price) }}</td>
-          <td>{{ listing.condition|capitalize }}</td>
+          <td>{{ "eBook" if listing.condition == "ebook" else listing.condition|capitalize }}</td>
           <td>{{ listing.seller }}</td>
           <td>{{ listing.source }}</td>
           <td>{% if listing.url %}<a href="{{ listing.url }}" rel="nofollow noopener" target="_blank">View</a>{% endif %}</td>

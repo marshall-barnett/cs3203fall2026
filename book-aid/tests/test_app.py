@@ -285,3 +285,9 @@ def test_book_page_lists_recommendations_when_the_plug_in_returns_some(client, m
     monkeypatch.setattr(app, "_recommendations", lambda book: [deluxe])
     page = client.get(f"/book/{HOBBIT.isbn}").get_data(as_text=True)
     assert "You might also like" in page and "/book/9780618260300" in page
+
+
+def test_book_page_labels_ebook_prices(client, service):
+    service.listings = [listing(6.99, "ebook", "Google Play Books"), listing(10.99, NEW, "Example Store")]
+    page = client.get(f"/book/{HOBBIT.isbn}").get_data(as_text=True)
+    assert "<td>eBook</td>" in page and "<td>New</td>" in page
