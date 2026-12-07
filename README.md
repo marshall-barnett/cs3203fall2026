@@ -47,14 +47,21 @@ This project is developed by Group G for CS 3203 (Fall 2026) and follows a struc
 
 ## Architecture
 
-The repository contains the following core modules:
+The repository is laid out as follows:
 
-- `search-engine/` – Book search logic
-- `retailer-api-connectors/` – Retailer scraping and API integration
-- `best-price-algorithm/` – Price comparison engine
-- `comparison-ui/` – UI components for side-by-side comparison
-- `price-history/` – Historical price tracking
-- `unit-tests/` – Unit test files for individual project components
+- `book-aid/` – The Flask web app
+  - `app.py` – Web pages and API routes
+  - `scraper/` – Scraper component: looks up editions and checks store prices (store list in `scraper/stores.json`)
+  - `price_sort.py` – PriceSort component: orders results by price
+  - `book_search.py`, `book_keyword_filter.py` – Book search and keyword filtering
+  - `database.py` – SQLite storage for prices
+  - `security_settings.py`, `config/` – Per-environment settings (CWE-547)
+  - `templates/` – HTML pages
+  - `tests/` – Tests run by CI (pytest)
+  - `docs/` – Component and security notes
+- `unit-tests/` – Individual unit test files for project components
+- `.github/workflows/ci-cd.yml` – CI/CD pipeline (lint, test, Docker build, deploy)
+- `render.yaml` – Render deployment for production and staging
 
 Branching follows a GitFlow structure:
 
