@@ -28,7 +28,9 @@ class FakeService:
         return [HOBBIT, BookRef("9780618260300", "The Hobbit (Deluxe)", "J.R.R. Tolkien")]
 
     def stored_prices(self, isbn):
-        return self.listings if isbn == HOBBIT.isbn else []
+        """Like the real service: stored prices, cheapest first."""
+        found = self.listings if isbn == HOBBIT.isbn else []
+        return sorted(found, key=lambda item: item.price)
 
     def book(self, isbn):
         if isbn not in (HOBBIT.isbn, "054792822X"):
