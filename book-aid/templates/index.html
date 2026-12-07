@@ -95,5 +95,13 @@
     </script>
   {% elif q %}
     <p>No books found for "{{ q }}".</p>
+  {% elif popular %}
+    {# Popular books: filled in by ViaTaylorM's component (app._popular_books). #}
+    <h2>Popular books</h2>
+    <ul>
+      {% for book in popular %}
+        <li><a href="{{ url_for('book_page', isbn=book.isbn) }}">{{ book.title or book.isbn }}</a></li>
+      {% endfor %}
+    </ul>
   {% endif %}
 {% endblock %}

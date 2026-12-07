@@ -236,3 +236,29 @@ def test_api_search_accepts_sort(client):
 def test_price_preview_stays_cheapest_first_when_sorting_high_to_low(client):
     page = client.get("/?q=hobbit&sort=high").get_data(as_text=True)
     assert 'data-prices-url="/api/prices/9780547928227?preview=1"' in page
+
+
+def test_home_page_hides_popular_books_until_that_component_fills_them(client):
+    assert b"Popular books" not in client.get("/").data
+
+
+def test_home_page_lists_popular_books_when_the_plug_in_returns_some(client, monkeypatch):
+    import app
+
+    monkeypatch.setattr(app, "_popular_books", lambda: [HOBBIT])
+    page = client.get("/").get_data(as_text=True)
+    assert "Popular books" in page and f"/book/{HOBBIT.isbn}" in page
+    assert "Popular books" not in client.get("/?q=hobbit").get_data(as_text=True)
+
+
+def test_book_page_hides_recommendations_until_that_component_fills_them(client):
+    assert b"You might also like" not in client.get(f"/book/{HOBBIT.isbn}").data
+
+
+def test_book_page_lists_recommendations_when_the_plug_in_returns_some(client, monkeypatch):
+    import app
+
+    deluxe = BookRef("9780618260300", "The Hobbit (Deluxe)", "J.R.R. Tolkien")
+    monkeypatch.setattr(app, "_recommendations", lambda book: [deluxe])
+    page = client.get(f"/book/{HOBBIT.isbn}").get_data(as_text=True)
+    assert "You might also like" in page and "/book/9780618260300" in page

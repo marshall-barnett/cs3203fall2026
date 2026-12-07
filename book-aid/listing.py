@@ -33,11 +33,6 @@ class Listing:
     source: str = ""
 
 
-def sort_by_price(listings) -> list[Listing]:
-    """Cheapest first; ties are broken by title so the order is predictable."""
-    return sorted(listings, key=lambda listing: (listing.price, listing.title.lower()))
-
-
 def safe_link(url: str) -> str:
     """The URL if it is a normal web link, otherwise ''.
 

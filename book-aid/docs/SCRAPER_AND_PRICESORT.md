@@ -44,6 +44,24 @@ Browser ──► app.py (Flask)
 
 Each file has one job (Single Responsibility Principle). Every source is a separate class with the same `lookup(book)` method (Adapter pattern), so adding or removing a store never touches the others. This matches the team's layered modular monolith architecture.
 
+## Who writes the database, who reads it
+
+The scraper is the only component that writes to the database. Every other
+component reads from it through `ListingRepository` in `database.py`, so nobody
+writes SQL outside that file:
+
+| Method | Gives back | For |
+|---|---|---|
+| `load_books()` | every stored price as `books.csv`-style rows (`title, author, isbn, seller, price`) | code written for the CSV, e.g. BookFilter |
+| `popular_books(n)` | the most-viewed editions | the home page's "Popular books" list |
+| `listings_for(isbn)` | one edition's prices, in saved order | the book page (PriceSort orders them) |
+
+The database does not sort. PriceSort is the one place prices are put in order.
+
+Plug-in points for teammates' components are in `app.py`: `_popular_books()`
+(home page) and `_recommendations(book)` (book page). Each returns an empty list,
+and its page section stays hidden, until that component fills it in.
+
 ## The store registry
 
 The sources are chosen ahead of time, in `scraper/stores.json` plus the API sources:

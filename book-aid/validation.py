@@ -1,8 +1,10 @@
 """Input checks shared across the app.
 
-validate_keyword is used wherever a search is accepted (the scraper's catalog
-lookup); its length limit comes from the SecurityPolicy (CWE-547), so no two
-places can disagree about what a valid keyword is. validate_price is used by
+validate_keyword is used wherever a search is accepted (PriceService.find_books
+is the one place search text is checked); its length limit comes from the
+SecurityPolicy (CWE-547), so no two places can disagree about what a valid
+keyword is. Ford's search-input checks are planned to replace it; the
+replacement must keep reading the limit from policy.max_keyword_length. validate_price is used by
 PriceSort to reject prices it cannot sort.
 """
 

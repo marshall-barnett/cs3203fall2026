@@ -1,6 +1,10 @@
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["."]
+# ../unit-tests holds each member's individual unit tests, so CI runs them too.
+testpaths = ["tests", "../unit-tests"]
+pythonpath = [".", "tests"]
+# Both folders have a test_price_sort.py and a test_book_keyword_filter.py;
+# importlib mode lets files with the same name live in different folders.
+addopts = "--import-mode=importlib"
 
 [tool.ruff]
 line-length = 120

@@ -13,6 +13,10 @@ JSON API
 PriceSort (price_sort.py) puts the results in price order: the search results
 by each edition's lowest price, and each book's prices. The "Sort by" dropdown
 (?sort=low or ?sort=high) picks cheapest or most expensive first.
+
+Plug-in points for teammates' components (each returns nothing until filled in):
+  _popular_books()       home page "Popular books" list (ViaTaylorM)
+  _recommendations(book) book page "You might also like" list (Daouda)
 """
 
 import os
@@ -77,6 +81,7 @@ def index():
         "only_priced": only_priced(request.args),
         "sort_order": order,
         "sort_orders": SORT_ORDERS,
+        "popular": [] if query else _popular_books(),
     }
     if query:
         try:
@@ -91,7 +96,9 @@ def book_page(isbn):
         view = _prices_view(isbn, request.args)
     except ValueError:
         abort(NOT_FOUND)
-    return render_template("book.html", **view, q="", sort_orders=SORT_ORDERS)
+    return render_template(
+        "book.html", **view, q="", sort_orders=SORT_ORDERS, recommendations=_recommendations(view["book"])
+    )
 
 
 # JSON API
@@ -120,6 +127,28 @@ def api_prices(isbn):
 
 def health():
     return {"status": "ok"}
+
+
+# Plug-in points for teammates' components
+
+
+def _popular_books() -> list:
+    """The home page's "Popular books" list: editions with .isbn and .title.
+
+    ViaTaylorM's component fills this in. The data it needs is ready in
+    ListingRepository.popular_books(n), which reads how often each edition
+    has been looked up. Until then the list is empty and the section is hidden.
+    """
+    return []
+
+
+def _recommendations(book) -> list:
+    """The book page's "You might also like" list: editions with .isbn and .title.
+
+    Daouda's Book Recommender fills this in. Until then the list is empty and
+    the section is hidden.
+    """
+    return []
 
 
 # Shared logic
