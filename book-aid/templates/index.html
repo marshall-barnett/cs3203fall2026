@@ -22,12 +22,12 @@
       {% endfor %}
     </table>
     <p class="muted" id="price-status"></p>
+    {% include "_price_sort_script.html" %}
     <script>
       // Fill in each edition's current lowest price after the page loads.
       // A few editions are checked at a time so the server isn't flooded.
       const PARALLEL_CHECKS = 3;
       const ONLY_PRICED = {{ "true" if only_priced else "false" }};
-      const MOST_EXPENSIVE_FIRST = {{ "true" if sort_order == "high" else "false" }};
       const rows = [...document.querySelectorAll("tr[data-prices-url]")];
       const status = document.getElementById("price-status");
       let remaining = rows.length;
@@ -36,21 +36,6 @@
 
       function describe(data) {
         return data.listings.length ? "$" + data.listings[0].price.toFixed(2) : "no prices found";
-      }
-
-      // PriceSort on the page, the same rule as sortEditions in price_sort.py:
-      // once every price is in, editions with a price go first, in the chosen
-      // order, and editions without one go last in the order the catalog gave them.
-      function sortKey(row) {
-        if (row.dataset.lowest === "") return Infinity;
-        const price = Number(row.dataset.lowest);
-        return MOST_EXPENSIVE_FIRST ? -price : price;
-      }
-
-      function sortRows() {
-        const shownRows = [...document.querySelectorAll("tr[data-prices-url]")];
-        shownRows.sort((a, b) => sortKey(a) - sortKey(b) || a.dataset.order - b.dataset.order);
-        shownRows.forEach((row) => row.parentNode.appendChild(row));
       }
 
       async function lowestPrice(row) {
