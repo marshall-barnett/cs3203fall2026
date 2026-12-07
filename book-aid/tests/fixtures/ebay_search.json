@@ -1,0 +1,8 @@
+{
+  "itemSummaries": [
+    {"title": "The Hobbit by J.R.R. Tolkien Paperback", "price": {"value": "6.50", "currency": "USD"}, "condition": "Very Good", "itemWebUrl": "https://www.ebay.com/itm/1", "seller": {"username": "usedbooks4u"}},
+    {"title": "The Hobbit NEW", "price": {"value": "11.25", "currency": "USD"}, "condition": "Brand New", "itemWebUrl": "https://www.ebay.com/itm/2", "seller": {"username": "newbooks"}},
+    {"title": "The Hobbit", "price": {"value": "9.00", "currency": "USD"}, "condition": "Like New", "itemWebUrl": "https://www.ebay.com/itm/3", "seller": {"username": "careful_reader"}},
+    {"title": "The Hobbit (UK)", "price": {"value": "4.00", "currency": "GBP"}, "condition": "Good", "itemWebUrl": "https://www.ebay.com/itm/4", "seller": {"username": "uk_seller"}}
+  ]
+}

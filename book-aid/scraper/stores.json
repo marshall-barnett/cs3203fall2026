@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Bookshop.org",
+    "isbn_url": "https://bookshop.org/book/{isbn}",
+    "enabled": false,
+    "copies": "new",
+    "checked": "2026-12-03: robots.txt allows /book/ and /p/books/; page has schema.org Book + Offer (USD, NewCondition); robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed; 2026-12-03 live test: answers the scraper with HTTP 403 (bot protection), so it is off",
+    "terms": "Reviewed by the team on 2026-12-03: no rule against automated price lookups found."
+  },
+  {
+    "name": "AbeBooks",
+    "isbn_url": "https://www.abebooks.com/products/isbn/{isbn}",
+    "enabled": true,
+    "copies": "used and new (lowest price of each)",
+    "checked": "2026-12-03: robots.txt allows /products/isbn/ (not /servlet/); page has schema.org AggregateOffer (USD) per condition; robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed",
+    "terms": "Reviewed by the team on 2026-12-03: no rule against automated price lookups found."
+  },
+  {
+    "name": "eCampus",
+    "isbn_url": "https://www.ecampus.com/bk_detail.asp?isbn={isbn}",
+    "enabled": true,
+    "copies": "used and new (rentals are skipped)",
+    "checked": "2026-12-03: robots.txt allows the page; schema.org Book with used, new and rental Offers (USD); robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed",
+    "terms": "Reviewed by the team on 2026-12-03: no rule against automated price lookups found."
+  },
+  {
+    "name": "Barnes & Noble",
+    "isbn_url": "https://www.barnesandnoble.com/w/?ean={isbn}",
+    "enabled": true,
+    "copies": "new (every format; matched by ISBN)",
+    "checked": "2026-12-03: robots.txt allows /w/; schema.org ProductGroup with a Product + Offer per edition (ISBN in sku); robots.txt re-checked 2026-12-03 with the app's own rule logic: allowed",
+    "terms": "Reviewed by the team on 2026-12-03: no rule against automated price lookups found."
+  },
+  {
+    "name": "ThriftBooks",
+    "isbn_url": "https://www.thriftbooks.com/browse/?b.search={isbn}",
+    "enabled": false,
+    "copies": "used and new",
+    "checked": "2026-12-03: robots.txt allows /browse/; schema.org Product/Book with an Offer per edition and condition",
+    "terms": "DO NOT ENABLE: Terms of Use (updated 2026-09-24) forbid collecting product prices and using robots or data-gathering tools."
+  }
+]

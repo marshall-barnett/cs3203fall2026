@@ -1,0 +1,18 @@
+{# BookFilter's search bar (book_filter.py). The "Only show books with prices"
+   box is only on the search page; the hidden "0" before it lets
+   book_filter.only_priced tell "unticked" from "first visit". A non-default
+   "Sort by" choice (PriceSort) is carried into the next search. #}
+<form method="get" action="{{ form_action|default('/') }}" id="search">
+  <input name="q" value="{{ q|default('') }}" placeholder="Title, author or ISBN" aria-label="Search for a book">
+  {% if only_priced is defined %}
+    <input type="hidden" name="only_priced" value="0">
+    <label class="toggle">
+      <input type="checkbox" name="only_priced" value="1" {{ "checked" if only_priced }} data-auto-submit>
+      Only show books with prices
+    </label>
+  {% endif %}
+  {% if sort_order is defined and sort_order != "low" %}
+    <input type="hidden" name="sort" value="{{ sort_order }}">
+  {% endif %}
+  <button type="submit">Search</button>
+</form>

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | Best Price Book Aid{% endblock %}
+{% block content %}
+  <h2>{{ title }}</h2>
+  <p class="muted">
+    {% if book.author %}{{ book.author }} · {% endif %}ISBN {{ book.isbn }}<br>
+    {% if checked_at %}Prices checked {{ checked_at.strftime("%b %d, %Y at %H:%M UTC") }}{% else %}Prices not checked yet{% endif %}
+    across {{ sources|join(", ") }}.
+  </p>
+
+  {% if listings %}
+    {% include "_sort.html" %}
+    {% set lowest = listings|map(attribute="price")|min %}
+    <table>
+      <tr><th class="price">Price</th><th>Condition</th><th>Seller</th><th>Store</th><th>Sold</th><th></th></tr>
+      {% for listing in listings %}
+        <tr class="{{ 'best' if listing.price == lowest }}">
+          <td class="price">${{ "%.2f"|format(listing.price) }}</td>
+          <td>{{ "eBook" if listing.condition == "ebook" else listing.condition|capitalize }}</td>
+          <td>{{ listing.seller }}</td>
+          <td>{{ listing.source }}</td>
+          <td>{{ listing.amount_sold }}</td>
+          <td>{% if listing.url %}<a href="{{ listing.url }}" rel="nofollow noopener" target="_blank">View</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </table>
+    <p class="muted">{{ listings|length }} price(s), {{ "most expensive" if sort_order == "high" else "cheapest" }} first. Prices are in US dollars and may not include shipping.</p>
+  {% else %}
+    <p>No prices found for this edition right now.</p>
+  {% endif %}
+
+  {% if recommendations %}
+    <h3>You might also like</h3>
+    <ul>
+      {% for other in recommendations %}
+        <li><a href="{{ url_for('book_page', isbn=other.isbn) }}">{{ other.title or other.isbn }}</a></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endblock %}

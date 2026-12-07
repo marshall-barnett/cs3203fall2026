@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><title>Search results</title>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
+  {"@type": "ListItem", "position": 1, "item": {
+    "@type": "Book", "name": "The Hobbit", "author": {"@type": "Person", "name": "J.R.R. Tolkien"},
+    "isbn": "9780547928227", "url": "/books/hobbit",
+    "offers": [
+      {"@type": "Offer", "price": "7.25", "priceCurrency": "USD", "itemCondition": "https://schema.org/UsedCondition", "seller": {"name": "UsedShelf"}},
+      {"@type": "Offer", "price": "$10.99", "priceCurrency": "USD", "itemCondition": "https://schema.org/NewCondition"}
+    ]}},
+  {"@type": "ListItem", "position": 2, "item": {
+    "@type": ["Product", "Book"], "name": "Clean Code", "author": [{"name": "Robert C. Martin"}], "gtin13": "9780132350884",
+    "offers": {"@type": "AggregateOffer", "lowPrice": "18.25", "priceCurrency": "USD"}}},
+  {"@type": "ListItem", "position": 3, "item": {
+    "@type": "Book", "name": "Euro Only Book", "offers": {"@type": "Offer", "price": "5.00", "priceCurrency": "EUR"}}},
+  {"@type": "ListItem", "position": 4, "item": {
+    "@type": "Book", "name": "No Price Yet", "offers": {"@type": "Offer", "price": "call us", "priceCurrency": "USD"}}}
+]}
+</script>
+<script type="application/ld+json">{ this block is broken json </script>
+<script>var notJsonLd = {"@type": "Book", "name": "Ignored"};</script>
+</head><body><h1>Results</h1></body></html>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Best Price Book Aid{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    a { color: #2f6fed; }
+    h1 a { color: inherit; text-decoration: none; }
+    form { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+    input, select, button { padding: .5rem; font-size: 1rem; }
+    input[name=q] { flex: 1 1 260px; }
+    input[type=number] { width: 8rem; }
+    button { background: #2f6fed; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+    td.price, th.price { text-align: right; white-space: nowrap; }
+    tr.best td { font-weight: 600; background: #f3f8ff; }
+    .muted { color: #777; }
+    .error { color: #b00020; }
+    .toggle { display: flex; align-items: center; gap: .35rem; font-size: .95rem; }
+  </style>
+</head>
+<body>
+  <h1><a href="/">Best Price Book Aid</a></h1>
+  <p class="muted">Compare book prices across online stores, new and used.
+    <a href="/recommendations">Best sellers</a></p>
+  {% include "_search_bar.html" %}
+  {% block content %}{% endblock %}
+  <script>
+    // Boxes marked data-auto-submit (BookFilter's "Only show books with prices",
+    // PriceSort's "Sort by") apply as soon as they change.
+    document.querySelectorAll("[data-auto-submit]").forEach((field) =>
+      field.addEventListener("change", () => field.form.requestSubmit())
+    );
+  </script>
+</body>
+</html>

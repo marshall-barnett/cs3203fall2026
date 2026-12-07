@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "volumeInfo": {
+        "title": "Dune",
+        "authors": ["Frank Herbert"],
+        "industryIdentifiers": [{"type": "ISBN_10", "identifier": "0441172717"}, {"type": "ISBN_13", "identifier": "9780441172719"}]
+      },
+      "saleInfo": {"saleability": "FOR_SALE", "retailPrice": {"amount": 9.99, "currencyCode": "USD"}, "buyLink": "https://play.google.com/store/books/details?id=dune"}
+    },
+    {
+      "volumeInfo": {"title": "Dune Messiah", "authors": ["Frank Herbert"]},
+      "saleInfo": {"saleability": "NOT_FOR_SALE"}
+    },
+    {
+      "volumeInfo": {"title": "Dune (UK edition)", "authors": ["Frank Herbert"], "industryIdentifiers": [{"type": "ISBN_10", "identifier": "0340960191"}]},
+      "saleInfo": {"saleability": "FOR_SALE", "retailPrice": {"amount": 7.5, "currencyCode": "GBP"}}
+    }
+  ]
+}
