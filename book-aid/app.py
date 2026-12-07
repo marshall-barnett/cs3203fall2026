@@ -17,9 +17,8 @@ PriceSort (price_sort.py) puts the results in price order: the search results
 by each edition's lowest price, and each book's prices. The "Sort by" dropdown
 (?sort=low or ?sort=high) picks cheapest or most expensive first.
 
-Plug-in points for teammates' components (each returns nothing until filled in):
-  _popular_books()       home page "Popular books" list (ViaTaylorM)
-  _recommendations(book) book page "You might also like" list (Daouda)
+Plug-in point for the home page's "Popular books" list (ViaTaylorM):
+  _popular_books()
 """
 
 import os
@@ -35,6 +34,7 @@ DEFAULT_PORT = 5000
 BAD_REQUEST = 400
 NOT_FOUND = 404
 PREVIEW_FLAG = "preview"
+RECOMMENDATION_LIMIT = 5
 
 
 def create_app(service=None) -> Flask:
@@ -147,10 +147,28 @@ def _popular_books() -> list:
 def _recommendations(book) -> list:
     """The book page's "You might also like" list: editions with .isbn and .title.
 
-    Daouda's Book Recommender fills this in. Until then the list is empty and
-    the section is hidden.
+    Search the catalog for books by this author and books with a similar title.
+    The selected title and duplicate ISBNs are omitted.
     """
-    return []
+    service = _service()
+    candidates = []
+    if book.author.strip():
+        candidates.extend(service.find_books(book.author))
+    if book.title.strip():
+        candidates.extend(service.find_books(book.title))
+    return _unique_recommendations(candidates, book)[:RECOMMENDATION_LIMIT]
+
+
+def _unique_recommendations(candidates: list, book) -> list:
+    """Keep the first ISBN occurrence, excluding the selected title."""
+    seen = {book.isbn}
+    title = book.title.casefold().strip()
+    recommendations = []
+    for candidate in candidates:
+        if candidate.isbn not in seen and candidate.title.casefold().strip() != title:
+            seen.add(candidate.isbn)
+            recommendations.append(candidate)
+    return recommendations
 
 
 # Shared logic

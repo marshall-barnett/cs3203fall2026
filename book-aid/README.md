@@ -67,6 +67,10 @@ Other hosts also work: the `Procfile` suits Railway/Heroku, and the `Dockerfile`
   stores them. `scraper/`, `database.py`. See `docs/SCRAPER_AND_PRICESORT.md`.
 - **PriceSort** (Marshall Barnett): puts results in price order.
   `price_sort.py`, `templates/_sort.html`, `templates/_price_sort_script.html`.
+- **Book recommendations**: each book page suggests other catalog results found
+  by searching for the selected book's author and title. Recommendations use
+  the existing Google Books/Open Library catalog and need no database or
+  configuration changes; results depend on those services returning matches.
 
 ## Endpoints
 

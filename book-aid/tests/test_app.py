@@ -253,8 +253,26 @@ def test_home_page_lists_popular_books_when_the_plug_in_returns_some(client, mon
     assert "Popular books" not in client.get("/?q=hobbit").get_data(as_text=True)
 
 
-def test_book_page_hides_recommendations_until_that_component_fills_them(client):
+def test_book_page_hides_recommendations_when_catalog_has_no_other_matches(client, service):
+    service.find_books = lambda query: [HOBBIT]
     assert b"You might also like" not in client.get(f"/book/{HOBBIT.isbn}").data
+
+
+def test_book_page_recommends_other_author_and_title_matches_once(client, service):
+    deluxe = BookRef("9780618260300", "The Hobbit (Deluxe)", "J.R.R. Tolkien")
+    other_edition = BookRef("9780007525492", "The Hobbit", "J.R.R. Tolkien")
+    queries = []
+
+    def find_books(query):
+        queries.append(query)
+        return [HOBBIT, other_edition, deluxe, deluxe]
+
+    service.find_books = find_books
+    page = client.get(f"/book/{HOBBIT.isbn}").get_data(as_text=True)
+    assert queries == ["J.R.R. Tolkien", "The Hobbit"]
+    assert page.count("/book/9780618260300") == 1
+    assert "/book/9780007525492" not in page
+    assert "You might also like" in page
 
 
 def test_book_page_lists_recommendations_when_the_plug_in_returns_some(client, monkeypatch):
