@@ -88,5 +88,7 @@
         <li><a href="{{ url_for('book_page', isbn=book.isbn) }}">{{ book.title or book.isbn }}</a></li>
       {% endfor %}
     </ul>
+  {% else %}
+    {% include "_bestsellers.html" %}
   {% endif %}
 {% endblock %}

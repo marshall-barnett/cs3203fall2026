@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Best sellers - Best Price Book Aid{% endblock %}
+{% block content %}
+  <h2>Best selling books</h2>
+  <p class="muted">Pick genres to narrow the list. Add books you have already read to hide them. After 3 different
+    books and no chosen genre, we show best sellers in the genres you read.</p>
+  <form method="get" action="/recommendations" id="recommend">
+    <textarea name="books" rows="4" placeholder="Books you have read, one per line (optional)"
+              aria-label="Books you have read"
+              style="flex: 1 1 100%; padding: .5rem; font-size: 1rem;">{{ books_text }}</textarea>
+    <fieldset style="flex: 1 1 100%;">
+      <legend>Genres</legend>
+      {% for genre in genres %}
+        <label class="toggle"><input type="checkbox" name="genre" value="{{ genre }}"
+          {{ "checked" if genre in chosen_genres }}> {{ genre }}</label>
+      {% endfor %}
+    </fieldset>
+    <button type="submit">Show best sellers</button>
+  </form>
+  {% if error %}
+    <p class="error">{{ error }}</p>
+  {% elif recommendations %}
+    {% set bestsellers = recommendations %}
+    {% include "_bestsellers.html" %}
+  {% else %}
+    <p>No books match those choices. Try another genre.</p>
+  {% endif %}
+{% endblock %}

@@ -24,7 +24,8 @@
 </head>
 <body>
   <h1><a href="/">Best Price Book Aid</a></h1>
-  <p class="muted">Compare book prices across online stores, new and used.</p>
+  <p class="muted">Compare book prices across online stores, new and used.
+    <a href="/recommendations">Best sellers</a></p>
   <form method="get" action="{{ form_action|default('/') }}" id="search">
     <input name="q" value="{{ q|default('') }}" placeholder="Title, author or ISBN" aria-label="Search for a book">
     {% if only_priced is defined %}

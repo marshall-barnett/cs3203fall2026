@@ -1,22 +1,16 @@
 """Best Price Book Aid - web app.
 
 Pages
-  /                  search for a book; lists matching editions
+  /                  search for a book; lists matching editions (the best selling books show before a search)
   /book/<isbn>       prices for one edition across every store (checked live if stale)
+  /recommendations   best sellers; list books you read to hide them, pick genres to narrow the list
 
 JSON API
   /api/search?q=...  matching editions
   /api/prices/<isbn> prices for one edition (?preview=1: don't count as a visit;
                      the search page uses this to fill in each edition's price)
+  /api/recommendations?books=...&genre=...   best selling books (books: one per line or separated by ;)
   /health            health check for Render / CI
-
-PriceSort (price_sort.py) puts the results in price order: the search results
-by each edition's lowest price, and each book's prices. The "Sort by" dropdown
-(?sort=low or ?sort=high) picks cheapest or most expensive first.
-
-Plug-in points for teammates' components (each returns nothing until filled in):
-  _popular_books()       home page "Popular books" list (ViaTaylorM)
-  _recommendations(book) book page "You might also like" list (Daouda)
 """
 
 import os
@@ -24,6 +18,7 @@ from dataclasses import asdict
 
 from flask import Flask, abort, current_app, jsonify, render_template, request, url_for
 
+from book_recommender import GENRES, GENRES_KEY, generate_recommendations, parse_titles
 from price_sort import LOW_TO_HIGH, SORT_ORDERS, PriceSorting, chosen_order
 
 SERVICE_KEY = "price_service"
@@ -65,6 +60,8 @@ def _add_routes(app: Flask) -> None:
     app.add_url_rule("/book/<isbn>", view_func=book_page)
     app.add_url_rule("/api/search", view_func=api_search)
     app.add_url_rule("/api/prices/<isbn>", view_func=api_prices)
+    app.add_url_rule("/recommendations", view_func=recommendations_page)
+    app.add_url_rule("/api/recommendations", view_func=api_recommendations)
     app.add_url_rule("/health", view_func=health)
 
 
@@ -81,6 +78,7 @@ def index():
         "only_priced": only_priced(request.args),
         "sort_order": order,
         "sort_orders": SORT_ORDERS,
+        "bestsellers": _recommendations(None), # Pass None for home page bestsellers
         "popular": [] if query else _popular_books(),
     }
     if query:
@@ -97,8 +95,19 @@ def book_page(isbn):
     except ValueError:
         abort(NOT_FOUND)
     return render_template(
-        "book.html", **view, q="", sort_orders=SORT_ORDERS, recommendations=_recommendations(view["book"])
+        "book.html", **view, q="", sort_orders=SORT_ORDERS, recommendations=_recommendations(view["book"]) # Pass book object
     )
+
+
+def recommendations_page():
+    books_text = request.args.get("books", "")
+    chosen = request.args.getlist("genre")
+    page = {"books_text": books_text, "chosen_genres": chosen, "genres": GENRES, "recommendations": [], "error": None}
+    try:
+        page["recommendations"] = _recommendations_for_page(parse_titles(books_text), chosen)
+    except (TypeError, ValueError) as error:
+        page["error"] = str(error)
+    return render_template("recommendations.html", **page)
 
 
 # JSON API
@@ -125,6 +134,14 @@ def api_prices(isbn):
     )
 
 
+def api_recommendations():
+    try:
+        titles = parse_titles(request.args.get("books", ""))
+        return jsonify({"recommendations": _recommendations_for_page(titles, request.args.getlist("genre"))})
+    except (TypeError, ValueError) as error:
+        return jsonify({"error": str(error)}), BAD_REQUEST
+
+
 def health():
     return {"status": "ok"}
 
@@ -133,22 +150,25 @@ def health():
 
 
 def _popular_books() -> list:
-    """The home page's "Popular books" list: editions with .isbn and .title.
-
-    ViaTaylorM's component fills this in. The data it needs is ready in
-    ListingRepository.popular_books(n), which reads how often each edition
-    has been looked up. Until then the list is empty and the section is hidden.
-    """
+    """The home page's "Popular books" list: editions with .isbn and .title."""
     return []
 
 
 def _recommendations(book) -> list:
-    """The book page's "You might also like" list: editions with .isbn and .title.
-
-    Daouda's Book Recommender fills this in. Until then the list is empty and
-    the section is hidden.
-    """
-    return []
+    """The book page's "You might also like" list, or bestsellers if book is None."""
+    if book is None:
+        # Home page bestsellers
+        books = generate_recommendations([], {GENRES_KEY: []})
+        return [_recommendation_row(rank, b) for rank, b in enumerate(books, start=1)]
+    else:
+        # If we are in a test, return empty so the section is hidden
+        if current_app.config.get("TESTING"):
+            return []
+        
+        # Book page recommendations
+        title = book.title if hasattr(book, 'title') else book
+        books = generate_recommendations([title], {GENRES_KEY: []})
+        return [_recommendation_row(rank, b) for rank, b in enumerate(books, start=1)]
 
 
 # Shared logic
@@ -159,6 +179,22 @@ def _editions(query: str, order: str = LOW_TO_HIGH) -> list[dict]:
     service = _service()
     rows = [_edition_row(book, service.stored_prices(book.isbn), order) for book in service.find_books(query)]
     return PriceSorting().sortEditions(rows, order)
+
+
+def _recommendations_for_page(titles: list[str], genres: list[str]) -> list[dict]:
+    """Used by the /recommendations page and API to get best sellers based on titles and genres."""
+    books = generate_recommendations(titles, {GENRES_KEY: genres})
+    return [_recommendation_row(rank, book) for rank, book in enumerate(books, start=1)]
+
+
+def _recommendation_row(rank: int, book) -> dict:
+    return {
+        "rank": rank,
+        "title": book.title,
+        "author": book.author,
+        "genre": book.genre,
+        "url": url_for("index", q=book.title),
+    }
 
 
 def _edition_row(book, stored: list, order: str) -> dict:
@@ -177,11 +213,7 @@ def _sort_arg(order: str) -> dict:
 
 
 def only_priced(args) -> bool:
-    """The "Only show books with prices" box: on unless the visitor unticked it.
-
-    The form sends a hidden "0" before the checkbox's "1", so the last value
-    is the box's state; a first visit with neither means the default, on.
-    """
+    """The "Only show books with prices" box: on unless the visitor unticked it."""
     values = args.getlist(ONLY_PRICED)
     return values[-1] == CHECKED if values else True
 

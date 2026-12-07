@@ -1,0 +1,17 @@
+{# Best selling books, shown on the home page before any search. Titles are escaped by Jinja (CWE-79). #}
+{% if bestsellers %}
+  <h2>Best selling books</h2>
+  <p class="muted">Not sure what to look for? Start with these. Pick a book to compare its prices.</p>
+  <table>
+    <tr><th>#</th><th>Title</th><th>Author</th><th>Genre</th></tr>
+    {% for book in bestsellers %}
+      <tr>
+        <td>{{ book.rank }}</td>
+        <td><a href="{{ book.url }}">{{ book.title }}</a></td>
+        <td>{{ book.author }}</td>
+        <td>{{ book.genre }}</td>
+      </tr>
+    {% endfor %}
+  </table>
+  <p><a href="/recommendations">See more best sellers by genre</a></p>
+{% endif %}
