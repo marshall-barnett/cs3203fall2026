@@ -20,7 +20,7 @@ from datetime import timedelta
 
 from database import ListingRepository, now_utc
 from isbn import normalize_isbn
-from listing import BookRef, Listing
+from listing import AMOUNT_SOLD_NOT_FOUND, BookRef, Listing
 from price_sort import PriceSorting
 from scraper.fetcher import FetchError
 from security_settings import SecurityPolicy
@@ -28,16 +28,20 @@ from validation import validate_keyword
 
 log = logging.getLogger(__name__)
 
+# How many of a book's cheapest listings get their seller page checked for a sales count.
+AMOUNT_SOLD_LOOKUPS_PER_BOOK = 5
+
 # Errors a store may raise when it is down, blocks us or sends bad data.
 SOURCE_ERRORS = (FetchError, ValueError, KeyError, TypeError)
 
 
 class PriceService:
-    def __init__(self, catalog, sources, repository: ListingRepository, policy: SecurityPolicy):
+    def __init__(self, catalog, sources, repository: ListingRepository, policy: SecurityPolicy, amount_reader=None):
         self._catalog = catalog
         self._sources = list(sources)
         self._repository = repository
         self._policy = policy
+        self._amount_reader = amount_reader
 
     @property
     def source_names(self) -> list[str]:
@@ -93,7 +97,17 @@ class PriceService:
         books = self._repository.books_to_refresh(now_utc() - self._max_age(), self._policy.refresh_batch_size)
         for book in books:
             self.refresh(book)
+            self.refresh_amounts_sold(book.isbn)
         return len(books)
+
+    def refresh_amounts_sold(self, isbn: str) -> None:
+        """Read the sales count off the seller pages of the cheapest listings. Skipped without a reader."""
+        if self._amount_reader is None:
+            return
+        for listing in self.stored_prices(isbn)[:AMOUNT_SOLD_LOOKUPS_PER_BOOK]:
+            amount = self._amount_reader.amount_sold(listing.url)
+            if amount != AMOUNT_SOLD_NOT_FOUND:
+                self._repository.save_amount_sold(isbn, listing.url, amount)
 
     def _max_age(self) -> timedelta:
         return timedelta(minutes=self._policy.refresh_after_minutes)

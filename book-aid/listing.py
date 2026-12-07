@@ -9,6 +9,7 @@ UNKNOWN = "unknown"
 EBOOK = "ebook"  # a digital copy to keep (rentals and time-limited access are never stored)
 CONDITIONS = (NEW, USED, UNKNOWN, EBOOK)
 LINK_SCHEMES = {"https", "http"}
+AMOUNT_SOLD_NOT_FOUND = "Amount Sold Not Found"
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class Listing:
     condition: str = UNKNOWN
     url: str = ""
     source: str = ""
+    amount_sold: str = AMOUNT_SOLD_NOT_FOUND  # digits like "1234", or AMOUNT_SOLD_NOT_FOUND
 
 
 def safe_link(url: str) -> str:

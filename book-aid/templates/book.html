@@ -12,13 +12,14 @@
     {% include "_sort.html" %}
     {% set lowest = listings|map(attribute="price")|min %}
     <table>
-      <tr><th class="price">Price</th><th>Condition</th><th>Seller</th><th>Store</th><th></th></tr>
+      <tr><th class="price">Price</th><th>Condition</th><th>Seller</th><th>Store</th><th>Sold</th><th></th></tr>
       {% for listing in listings %}
         <tr class="{{ 'best' if listing.price == lowest }}">
           <td class="price">${{ "%.2f"|format(listing.price) }}</td>
           <td>{{ "eBook" if listing.condition == "ebook" else listing.condition|capitalize }}</td>
           <td>{{ listing.seller }}</td>
           <td>{{ listing.source }}</td>
+          <td>{{ listing.amount_sold }}</td>
           <td>{% if listing.url %}<a href="{{ listing.url }}" rel="nofollow noopener" target="_blank">View</a>{% endif %}</td>
         </tr>
       {% endfor %}

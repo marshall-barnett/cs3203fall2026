@@ -26,12 +26,12 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from listing import BookRef, Listing
+from listing import AMOUNT_SOLD_NOT_FOUND, BookRef, Listing
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "books.db"
 PATH_VARIABLE = "BOOKAID_DB_PATH"
 
-SCHEMA = """
+SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS books (
     isbn              TEXT PRIMARY KEY,
     title             TEXT NOT NULL DEFAULT '',
@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS listings (
     condition  TEXT NOT NULL,
     url        TEXT NOT NULL DEFAULT '',
     source     TEXT NOT NULL,
-    scraped_at TEXT NOT NULL
+    scraped_at TEXT NOT NULL,
+    amount_sold TEXT NOT NULL DEFAULT '{AMOUNT_SOLD_NOT_FOUND}'
 );
 CREATE INDEX IF NOT EXISTS listings_by_isbn ON listings (isbn, source);
 """
@@ -61,13 +62,17 @@ ON CONFLICT (isbn) DO UPDATE SET
 """
 GET_BOOK = "SELECT isbn, title, author FROM books WHERE isbn = ?"
 RECORD_REQUEST = "UPDATE books SET request_count = request_count + 1, last_requested_at = ? WHERE isbn = ?"
+SET_AMOUNT_SOLD = "UPDATE listings SET amount_sold = ? WHERE isbn = ? AND url = ?"
+LISTING_COLUMN_NAMES = "PRAGMA table_info(listings)"
+ADD_AMOUNT_SOLD = f"ALTER TABLE listings ADD COLUMN amount_sold TEXT NOT NULL DEFAULT '{AMOUNT_SOLD_NOT_FOUND}'"
 MARK_CHECKED = "UPDATE books SET last_checked_at = ? WHERE isbn = ?"
 LAST_CHECKED = "SELECT last_checked_at FROM books WHERE isbn = ?"
 DELETE_SOURCE_LISTINGS = "DELETE FROM listings WHERE isbn = ? AND source = ?"
 INSERT_LISTING = """
-INSERT INTO listings (isbn, seller, price, condition, url, source, scraped_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO listings (isbn, seller, price, condition, url, source, scraped_at, amount_sold)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 """
-LISTING_COLUMNS = "b.title, b.author, l.isbn, l.seller, l.price, l.condition, l.url, l.source"
+LISTING_COLUMNS = "b.title, b.author, l.isbn, l.seller, l.price, l.condition, l.url, l.source, l.amount_sold"
 LISTING_TABLES = "listings l JOIN books b ON b.isbn = l.isbn"
 LISTINGS_FOR_BOOK = f"SELECT {LISTING_COLUMNS} FROM {LISTING_TABLES} WHERE l.isbn = ? ORDER BY l.id"
 ALL_LISTINGS = f"SELECT {LISTING_COLUMNS} FROM {LISTING_TABLES} ORDER BY l.id"
@@ -99,6 +104,7 @@ class ListingRepository:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._transaction() as connection:
             connection.executescript(SCHEMA)
+            _add_missing_columns(connection)
 
     # Books
 
@@ -141,6 +147,11 @@ class ListingRepository:
         with self._transaction() as connection:
             connection.execute(DELETE_SOURCE_LISTINGS, (isbn, source))
             connection.executemany(INSERT_LISTING, rows)
+
+    def save_amount_sold(self, isbn: str, url: str, amount_sold: str) -> None:
+        """Remember how many copies the seller page at url says were sold (text, e.g. "1234")."""
+        with self._transaction() as connection:
+            connection.execute(SET_AMOUNT_SOLD, (amount_sold, isbn, url))
 
     def mark_checked(self, isbn: str) -> None:
         with self._transaction() as connection:
@@ -195,5 +206,21 @@ class _Transaction:
             self._connection.close()
 
 
+def _add_missing_columns(connection: sqlite3.Connection) -> None:
+    """Databases made before amount_sold existed get the column once, keeping their rows."""
+    names = {column[1] for column in connection.execute(LISTING_COLUMN_NAMES)}
+    if "amount_sold" not in names:
+        connection.execute(ADD_AMOUNT_SOLD)
+
+
 def _listing_row(isbn: str, listing: Listing, source: str, scraped_at: str) -> tuple:
-    return (isbn, listing.seller, listing.price, listing.condition, listing.url, source, scraped_at)
+    return (
+        isbn,
+        listing.seller,
+        listing.price,
+        listing.condition,
+        listing.url,
+        source,
+        scraped_at,
+        listing.amount_sold,
+    )
