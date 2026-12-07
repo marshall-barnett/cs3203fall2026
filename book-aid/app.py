@@ -148,7 +148,8 @@ def _recommendations(book) -> list:
     """The book page's "You might also like" list: editions with .isbn and .title.
 
     Search the catalog for books by this author and books with a similar title.
-    The selected title and duplicate ISBNs are omitted.
+    Editions without stored prices, the selected title and duplicate ISBNs are
+    omitted.
     """
     service = _service()
     candidates = []
@@ -156,17 +157,19 @@ def _recommendations(book) -> list:
         candidates.extend(service.find_books(book.author))
     if book.title.strip():
         candidates.extend(service.find_books(book.title))
-    return _unique_recommendations(candidates, book)[:RECOMMENDATION_LIMIT]
+    return _unique_recommendations(candidates, book, service)[:RECOMMENDATION_LIMIT]
 
 
-def _unique_recommendations(candidates: list, book) -> list:
-    """Keep the first ISBN occurrence, excluding the selected title."""
+def _unique_recommendations(candidates: list, book, service) -> list:
+    """Keep priced, unique ISBNs, excluding editions of the selected title."""
     seen = {book.isbn}
     title = book.title.casefold().strip()
     recommendations = []
     for candidate in candidates:
-        if candidate.isbn not in seen and candidate.title.casefold().strip() != title:
-            seen.add(candidate.isbn)
+        if candidate.isbn in seen or candidate.title.casefold().strip() == title:
+            continue
+        seen.add(candidate.isbn)
+        if service.stored_prices(candidate.isbn):
             recommendations.append(candidate)
     return recommendations
 
