@@ -21,6 +21,7 @@ from datetime import timedelta
 from database import ListingRepository, now_utc
 from isbn import normalize_isbn
 from listing import BookRef, Listing
+from price_sort import PriceSorting
 from scraper.fetcher import FetchError
 from security_settings import SecurityPolicy
 from validation import validate_keyword
@@ -66,11 +67,11 @@ class PriceService:
             self._repository.record_request(book.isbn)
         if force_refresh or self.is_stale(book.isbn):
             self.refresh(book)
-        return self._repository.listings_for(book.isbn)
+        return self.stored_prices(book.isbn)
 
     def stored_prices(self, isbn: str) -> list[Listing]:
-        """Prices already in the database, cheapest first, without checking any store."""
-        return self._repository.listings_for(isbn)
+        """Prices already in the database, cheapest first (PriceSort), without checking any store."""
+        return PriceSorting().sortListings(self._repository.listings_for(isbn))
 
     def last_checked_at(self, isbn: str):
         return self._repository.last_checked_at(isbn)

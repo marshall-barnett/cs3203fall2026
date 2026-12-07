@@ -154,7 +154,7 @@ See [docs/SCRAPER_AND_PRICESORT.md](book-aid/docs/SCRAPER_AND_PRICESORT.md) for 
 
 ## Running Unit Tests
 
-Unit tests are located in the repository's `unit-tests/` directory.
+Unit tests are located in the repository's `unit-tests/` directory. CI runs them on every push together with `book-aid/tests/` (see `testpaths` in `book-aid/pyproject.toml`), so every member's tests count toward the build passing. To run everything the way CI does: `cd book-aid && pytest -v`.
 
 ### 1. Navigate to the Unit Tests Folder
 
@@ -164,13 +164,9 @@ From the repository root:
 cd unit-tests
 ```
 
-### 2. Prepare the Test Data
+### 2. Test Data
 
-For tests that require the book listings CSV file:
-
-```bash
-cp ../books.csv .
-```
+`unit-tests/books.csv` is included, so tests that read the book listings CSV work without copying anything.
 
 ### 3. Run All Unit Tests
 

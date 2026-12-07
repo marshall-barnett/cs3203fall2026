@@ -1,0 +1,20 @@
+{# PriceSort on the search results page: the same rule as sortEditions in
+   price_sort.py. Once every edition's price is in, sortRows() puts editions with
+   a price first, in the chosen order, and editions without one last, in the
+   order the catalog gave them. Each row carries data-lowest (its price, or ""
+   for none) and data-order (its place in the catalog's list). #}
+<script>
+  const MOST_EXPENSIVE_FIRST = {{ "true" if sort_order == "high" else "false" }};
+
+  function sortKey(row) {
+    if (row.dataset.lowest === "") return Infinity;
+    const price = Number(row.dataset.lowest);
+    return MOST_EXPENSIVE_FIRST ? -price : price;
+  }
+
+  function sortRows() {
+    const shownRows = [...document.querySelectorAll("tr[data-prices-url]")];
+    shownRows.sort((a, b) => sortKey(a) - sortKey(b) || a.dataset.order - b.dataset.order);
+    shownRows.forEach((row) => row.parentNode.appendChild(row));
+  }
+</script>

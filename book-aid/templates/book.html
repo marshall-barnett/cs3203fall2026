@@ -27,4 +27,14 @@
   {% else %}
     <p>No prices found for this edition right now.</p>
   {% endif %}
+
+  {% if recommendations %}
+    {# You might also like: filled in by Daouda's Book Recommender (app._recommendations). #}
+    <h3>You might also like</h3>
+    <ul>
+      {% for other in recommendations %}
+        <li><a href="{{ url_for('book_page', isbn=other.isbn) }}">{{ other.title or other.isbn }}</a></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
 {% endblock %}

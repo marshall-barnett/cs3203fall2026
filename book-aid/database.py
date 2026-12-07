@@ -7,6 +7,17 @@ Two tables:
 
 Every query uses "?" placeholders, never string formatting, so scraped text
 can't change the SQL (prevents SQL injection, CWE-89).
+
+The scraper is the only component that WRITES here (save_book, replace_listings,
+mark_checked, record_request). Other components only READ, through:
+  load_books()        every stored price as rows shaped like books.csv
+                      (title, author, isbn, seller, price), so code written
+                      for the CSV works unchanged
+  popular_books(n)    the most-viewed editions (for the "Popular books" list)
+  listings_for(isbn)  one edition's prices
+
+This module returns prices in the order they were saved. Putting them in price
+order is PriceSort's job (price_sort.py), so there is one sorting rule.
 """
 
 import os
@@ -15,7 +26,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from listing import BookRef, Listing, sort_by_price
+from listing import BookRef, Listing
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "books.db"
 PATH_VARIABLE = "BOOKAID_DB_PATH"
@@ -57,8 +68,17 @@ INSERT_LISTING = """
 INSERT INTO listings (isbn, seller, price, condition, url, source, scraped_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 """
 LISTING_COLUMNS = "b.title, b.author, l.isbn, l.seller, l.price, l.condition, l.url, l.source"
-LISTINGS_FOR_BOOK = f"SELECT {LISTING_COLUMNS} FROM listings l JOIN books b ON b.isbn = l.isbn WHERE l.isbn = ?"
-ALL_LISTINGS = f"SELECT {LISTING_COLUMNS} FROM listings l JOIN books b ON b.isbn = l.isbn"
+LISTING_TABLES = "listings l JOIN books b ON b.isbn = l.isbn"
+LISTINGS_FOR_BOOK = f"SELECT {LISTING_COLUMNS} FROM {LISTING_TABLES} WHERE l.isbn = ? ORDER BY l.id"
+ALL_LISTINGS = f"SELECT {LISTING_COLUMNS} FROM {LISTING_TABLES} ORDER BY l.id"
+POPULAR_BOOKS = """
+SELECT isbn, title, author FROM books
+WHERE request_count > 0
+ORDER BY request_count DESC, last_requested_at DESC
+LIMIT ?
+"""
+# The columns of books.csv, in the same order, for load_books().
+CSV_COLUMNS = ("title", "author", "isbn", "seller", "price")
 BOOKS_TO_REFRESH = """
 SELECT isbn, title, author FROM books
 WHERE request_count > 0 AND (last_checked_at IS NULL OR last_checked_at < ?)
@@ -106,6 +126,12 @@ class ListingRepository:
             rows = connection.execute(BOOKS_TO_REFRESH, (checked_before.isoformat(), limit)).fetchall()
         return [BookRef(*row) for row in rows]
 
+    def popular_books(self, limit: int) -> list[BookRef]:
+        """The editions people have looked at most, most-viewed first."""
+        with closing(self._connect()) as connection:
+            rows = connection.execute(POPULAR_BOOKS, (limit,)).fetchall()
+        return [BookRef(*row) for row in rows]
+
     # Prices
 
     def replace_listings(self, isbn: str, source: str, listings) -> None:
@@ -121,18 +147,26 @@ class ListingRepository:
             connection.execute(MARK_CHECKED, (now_utc().isoformat(), isbn))
 
     def listings_for(self, isbn: str) -> list[Listing]:
-        """Every stored price for this book, cheapest first."""
+        """Every stored price for this book, in the order they were saved."""
         return self._listings(LISTINGS_FOR_BOOK, (isbn,))
 
     def all_listings(self) -> list[Listing]:
-        """Every stored price for every book, cheapest first."""
+        """Every stored price for every book, in the order they were saved."""
         return self._listings(ALL_LISTINGS, ())
+
+    def load_books(self) -> list[dict]:
+        """Every stored price as a books.csv-style row: title, author, isbn, seller, price.
+
+        Same shape as book_search.load_books() returns for the CSV, so code
+        written for books.csv can read the scraper's results instead.
+        """
+        return [{column: getattr(listing, column) for column in CSV_COLUMNS} for listing in self.all_listings()]
 
     # Helpers
 
     def _listings(self, query: str, params: tuple) -> list[Listing]:
         with closing(self._connect()) as connection:
-            return sort_by_price(Listing(*row) for row in connection.execute(query, params))
+            return [Listing(*row) for row in connection.execute(query, params)]
 
     def _fetch_one(self, query: str, params: tuple):
         with closing(self._connect()) as connection:
