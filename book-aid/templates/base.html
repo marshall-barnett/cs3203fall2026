@@ -25,23 +25,11 @@
 <body>
   <h1><a href="/">Best Price Book Aid</a></h1>
   <p class="muted">Compare book prices across online stores, new and used.</p>
-  <form method="get" action="{{ form_action|default('/') }}" id="search">
-    <input name="q" value="{{ q|default('') }}" placeholder="Title, author or ISBN" aria-label="Search for a book">
-    {% if only_priced is defined %}
-      <input type="hidden" name="only_priced" value="0">
-      <label class="toggle">
-        <input type="checkbox" name="only_priced" value="1" {{ "checked" if only_priced }} data-auto-submit>
-        Only show books with prices
-      </label>
-    {% endif %}
-    {% if sort_order is defined and sort_order != "low" %}
-      <input type="hidden" name="sort" value="{{ sort_order }}">
-    {% endif %}
-    <button type="submit">Search</button>
-  </form>
+  {% include "_search_bar.html" %}
   {% block content %}{% endblock %}
   <script>
-    // The "Only show books with prices" box applies as soon as it changes.
+    // Boxes marked data-auto-submit (BookFilter's "Only show books with prices",
+    // PriceSort's "Sort by") apply as soon as they change.
     document.querySelectorAll("[data-auto-submit]").forEach((field) =>
       field.addEventListener("change", () => field.form.requestSubmit())
     );
