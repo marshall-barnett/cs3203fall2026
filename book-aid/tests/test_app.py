@@ -261,17 +261,20 @@ def test_book_page_hides_recommendations_when_catalog_has_no_other_matches(clien
 def test_book_page_recommends_other_author_and_title_matches_once(client, service):
     deluxe = BookRef("9780618260300", "The Hobbit (Deluxe)", "J.R.R. Tolkien")
     other_edition = BookRef("9780007525492", "The Hobbit", "J.R.R. Tolkien")
+    unpriced = BookRef("9780441172719", "Dune", "Frank Herbert")
     queries = []
 
     def find_books(query):
         queries.append(query)
-        return [HOBBIT, other_edition, deluxe, deluxe]
+        return [HOBBIT, other_edition, deluxe, unpriced, deluxe]
 
     service.find_books = find_books
+    service.stored_prices = lambda isbn: [listing(10.0, NEW, "Example Store")] if isbn == deluxe.isbn else []
     page = client.get(f"/book/{HOBBIT.isbn}").get_data(as_text=True)
     assert queries == ["J.R.R. Tolkien", "The Hobbit"]
     assert page.count("/book/9780618260300") == 1
     assert "/book/9780007525492" not in page
+    assert "/book/9780441172719" not in page
     assert "You might also like" in page
 
 

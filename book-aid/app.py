@@ -11,13 +11,6 @@ JSON API
                      the search page uses this to fill in each edition's price)
   /api/recommendations?books=...&genre=...   best selling books (books: one per line or separated by ;)
   /health            health check for Render / CI
-
-BookFilter (book_filter.py) owns the search bar and the search results: which
-editions match, the results table, and the "Only show books with prices" box.
-
-PriceSort (price_sort.py) puts the results in price order: the search results
-by each edition's lowest price, and each book's prices. The "Sort by" dropdown
-(?sort=low or ?sort=high) picks cheapest or most expensive first.
 """
 
 import os
