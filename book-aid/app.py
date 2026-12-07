@@ -18,8 +18,8 @@ from dataclasses import asdict
 
 from flask import Flask, abort, current_app, jsonify, render_template, request, url_for
 
-from book_recommender import GENRES, GENRES_KEY, generate_recommendations, parse_titles
 from book_filter import only_priced, search_results
+from book_recommender import GENRES, GENRES_KEY, generate_recommendations, parse_titles
 from price_sort import LOW_TO_HIGH, SORT_ORDERS, PriceSorting, chosen_order
 
 SERVICE_KEY = "price_service"
@@ -155,30 +155,35 @@ def _popular_books() -> list:
 
 
 def _recommendations(book) -> list:
-    """The book page's "You might also like" list, or bestsellers if book is None."""
+    """Book lists shown alongside the main content.
+
+    book=None: the home page's best selling books (Daouda's BookRecommender).
+    A book: the book page's "You might also like" list (Ford's recommender):
+    catalog matches for this book's author and title that have stored prices,
+    leaving out editions of this title and repeated ISBNs.
+    """
     if book is None:
-        # Home page bestsellers
         books = generate_recommendations([], {GENRES_KEY: []})
         return [_recommendation_row(rank, b) for rank, b in enumerate(books, start=1)]
-    else:
-        # If we are in a test, return empty so the section is hidden
-        if current_app.config.get("TESTING"):
-            return []
-        
-        # Book page recommendations
-        title = book.title if hasattr(book, 'title') else book
-        books = generate_recommendations([title], {GENRES_KEY: []})
-        return [_recommendation_row(rank, b) for rank, b in enumerate(books, start=1)]
+    service = _service()
+    candidates = []
+    if book.author.strip():
+        candidates.extend(service.find_books(book.author))
+    if book.title.strip():
+        candidates.extend(service.find_books(book.title))
+    return _unique_recommendations(candidates, book, service)[:RECOMMENDATION_LIMIT]
 
 
-def _unique_recommendations(candidates: list, book) -> list:
-    """Keep the first ISBN occurrence, excluding the selected title."""
+def _unique_recommendations(candidates: list, book, service) -> list:
+    """Keep priced, unique ISBNs, excluding editions of the selected title."""
     seen = {book.isbn}
     title = book.title.casefold().strip()
     recommendations = []
     for candidate in candidates:
-        if candidate.isbn not in seen and candidate.title.casefold().strip() != title:
-            seen.add(candidate.isbn)
+        if candidate.isbn in seen or candidate.title.casefold().strip() == title:
+            continue
+        seen.add(candidate.isbn)
+        if service.stored_prices(candidate.isbn):
             recommendations.append(candidate)
     return recommendations
 
