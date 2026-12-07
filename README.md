@@ -21,29 +21,60 @@ This project is developed by Group G for CS 3203 (Fall 2026) and follows a struc
 
 ## Features
 
+Status as of December 7, 2026 (the `feature` branch). `main` was last updated from `feature` in PR #16, so the live production site does not have most of this yet.
+
+**Legend:** ✅ Done · 🟡 Partly done · ❌ Not started
+
 ### Price Aggregation and Search
-- Search by title, author, ISBN, or keyword
-- Retailer scraping from Amazon, Barnes & Noble, Bookshop, AbeBooks, and others
-- API integration where available
-- Price normalization for consistent comparisons
+
+| Feature | Status | Notes |
+|---|---|---|
+| Search by title, author, ISBN, or keyword | ✅ | BookFilter: one search bar; editions come from Google Books (Open Library as backup), and an edition matches only if its title, author, or ISBN contains every word of the search |
+| "Only show books with prices" filter | ✅ | On by default; untick it to see every edition |
+| Retailer scraping | 🟡 | On: AbeBooks, eCampus, Barnes & Noble. Off: Bookshop.org (blocks the scraper with HTTP 403) and ThriftBooks (its terms forbid it). Amazon is not included. Store list: `book-aid/scraper/stores.json` |
+| API integration | ✅ | Google Books API (eBook prices from Google Play, labelled "eBook"); eBay Browse API (used and new) runs when `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` are set |
+| Price normalization | ✅ | Every store is looked up by ISBN-13 so all prices refer to the same edition; prices are stored in USD with their condition (new, used, eBook) |
+| Live price checks | ✅ | When a book's stored prices are old (production: after 6 hours) or missing, every store is checked at the same time within a 12-second limit; slow stores are skipped for that visit |
+| Scheduled refresh | ✅ | Popular books are re-checked in the background, most-viewed first |
 
 ### Comparison and Insights
-- Best-price algorithm to surface the lowest total cost
-- Price history charts to show long-term trends
-- Retailer metadata including ratings, shipping speed, and return policies
+
+| Feature | Status | Notes |
+|---|---|---|
+| Best-price sorting (PriceSort) | ✅ | "Sort by" dropdown: price low to high (default) or high to low, on search results and book pages; the cheapest price on a book page is highlighted |
+| Best sellers on the home page | ✅ | BookRecommender shows the best selling books before a search; the sales ranks are sample data for now |
+| Recommendations page | ✅ | `/recommendations`: list books you have read to hide them, and pick genres to narrow the list |
+| "You might also like" on book pages | ✅ | Books by the same author or with similar titles that have stored prices |
+| Amount sold | ✅ | Book pages show how many copies a seller's page says were sold, or "Amount Sold Not Found" |
+| Price history charts | ❌ | Each check replaces a store's old prices, so no history is kept yet |
+| Retailer metadata (ratings, shipping speed, return policies) | ❌ | Listings store seller, price, condition, and link only |
 
 ### User Interface
-- Side-by-side comparisons
-- Book details page with cover, description, and reviews
+
+| Feature | Status | Notes |
+|---|---|---|
+| Search page with results table | ✅ | Results appear right away and each edition's price fills in as it is checked |
+| Book prices page (side-by-side store comparison) | ✅ | `/book/<isbn>`: every store's price for one edition, with when prices were last checked |
+| Book details (cover, description, reviews) | ❌ | Book pages show title, author, and prices only |
 
 ### Infrastructure
-- Caching layer to reduce API load
-- Database schema for books, retailers, prices, and history
-- CI/CD pipeline for automated testing and deployment
+
+| Feature | Status | Notes |
+|---|---|---|
+| Database | ✅ | SQLite (`data/books.db`): `books` (ISBN, title, author, views, last checked) and `listings` (seller, price, condition, link, source, amount sold) |
+| Caching | 🟡 | Stored prices are reused until they get old; there is no separate cache layer |
+| CI/CD pipeline | ✅ | GitHub Actions: ruff lint, pytest (470 tests passing), Docker build check, deploy to staging from `feature` and to production from `main` on Render |
+| Per-environment settings | ✅ | `book-aid/config/` holds dev, staging, and production settings |
 
 ### Security and Compliance
-- Rate limiting to prevent abuse
-- Compliance with scraping and API terms
+
+| Feature | Status | Notes |
+|---|---|---|
+| Polite scraping | ✅ | Every request follows robots.txt, waits between requests to the same site, and has a timeout, a size limit, and HTTPS only |
+| Compliance with store terms | ✅ | Each store's terms were reviewed before turning it on; reviews are recorded in `stores.json` |
+| CWE-547 (no hard-coded security constants) | ✅ | Limits live in config files; a test checks every file of the app. See `book-aid/docs/SECURITY_CONSTANTS.md` |
+| CWE-79 (cross-site scripting) | ✅ | Covered by `book-aid/tests/test_cwe79_xss.py` |
+| Rate limiting for visitors to the site | ❌ | Requests the app sends out are rate limited; requests coming in to the site are not |
 
 ## Architecture
 
@@ -236,12 +267,13 @@ The reviewer should:
 
 The project follows a five-sprint release plan (September 11 – November 19, 2026). Tasks and ownership are defined in the Scrum plan.
 
-Current task assignments include:
+Current components and owners:
 
-- Book search engine – Mark, Ford
-- Retailer scraping – Daouda, Marshall
-- Best price algorithm – Mohammad
-- Price history – Ford
+- PriceSort and the web scraper – Marshall Barnett
+- BookFilter (search bar and results) – Mohammad Mian
+- BookRecommender (best sellers and recommendations page) – Daouda Tandian
+- Book page "You might also like" recommender – Ford Youngdahl
+- Amount Sold – added by `ViaTaylorM`
 
 ## Sprint Summary
 
