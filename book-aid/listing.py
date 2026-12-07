@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 NEW = "new"
 USED = "used"
 UNKNOWN = "unknown"
-CONDITIONS = (NEW, USED, UNKNOWN)
+EBOOK = "ebook"  # a digital copy to keep (rentals and time-limited access are never stored)
+CONDITIONS = (NEW, USED, UNKNOWN, EBOOK)
 LINK_SCHEMES = {"https", "http"}
 
 
