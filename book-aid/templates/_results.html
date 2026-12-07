@@ -1,0 +1,86 @@
+{# BookFilter's search results (book_filter.py): the matching editions, each
+   with its lowest stored price. After the page loads, the script below asks the
+   scraper's /api/prices/<isbn> for each edition's current price, hides
+   editions with none if "Only show books with prices" is ticked, and then
+   calls PriceSort's sortRows() (_price_sort_script.html) to re-order the rows. #}
+{% if error %}
+  <p class="error">{{ error }}</p>
+{% elif editions %}
+  {% include "_sort.html" %}
+  <p class="muted">Sorted by each edition's lowest price, {{ "most expensive" if sort_order == "high" else "cheapest" }} first.
+    Pick an edition to see its prices. Different editions have different ISBNs and prices.</p>
+  <table>
+    <tr><th>Title</th><th>Author</th><th>ISBN</th><th class="price">Lowest price</th></tr>
+    {% for edition in editions %}
+      <tr data-prices-url="{{ edition.prices_url }}" data-order="{{ loop.index0 }}"
+          data-lowest="{{ edition.cheapest_price if edition.cheapest_price is not none else '' }}">
+        <td><a href="{{ edition.url }}">{{ edition.title or edition.isbn }}</a></td>
+        <td>{{ edition.author }}</td>
+        <td>{{ edition.isbn }}</td>
+        <td class="price" data-price>
+          {% if edition.cheapest_price is not none %}${{ "%.2f"|format(edition.cheapest_price) }}
+          {% else %}check prices{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" id="price-status"></p>
+  {% include "_price_sort_script.html" %}
+  <script>
+    // Fill in each edition's current lowest price after the page loads.
+    // A few editions are checked at a time so the server isn't flooded.
+    const PARALLEL_CHECKS = 3;
+    const ONLY_PRICED = {{ "true" if only_priced else "false" }};
+    const rows = [...document.querySelectorAll("tr[data-prices-url]")];
+    const status = document.getElementById("price-status");
+    let remaining = rows.length;
+    const total = rows.length;
+    let shown = total;
+
+    function describe(data) {
+      return data.listings.length ? "$" + data.listings[0].price.toFixed(2) : "no prices found";
+    }
+
+    async function lowestPrice(row) {
+      try {
+        const response = await fetch(row.dataset.pricesUrl);
+        return response.ok ? await response.json() : null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function fill(row) {
+      const cell = row.querySelector("[data-price]");
+      cell.textContent = "checking\u2026";
+      const data = await lowestPrice(row);
+      const priced = data !== null && data.listings.length > 0;
+      if (ONLY_PRICED && !priced) {
+        row.remove();
+        shown -= 1;
+      } else {
+        cell.textContent = data ? describe(data) : "couldn't check";
+        row.dataset.lowest = priced ? data.listings[0].price : "";
+      }
+      remaining -= 1;
+      if (!remaining) sortRows();
+      status.textContent = remaining ? `Checking prices\u2026 ${remaining} left` : finalMessage();
+    }
+
+    function finalMessage() {
+      if (!ONLY_PRICED || shown === total) return "";
+      if (shown) return `Hid ${total - shown} edition(s) with no price.`;
+      document.querySelector("table").hidden = true;
+      return "None of these editions has a price right now. Untick \"Only show books with prices\" to see them all.";
+    }
+
+    async function worker() {
+      while (rows.length) await fill(rows.shift());
+    }
+
+    status.textContent = `Checking prices\u2026 ${remaining} left`;
+    for (let i = 0; i < PARALLEL_CHECKS; i++) worker();
+  </script>
+{% else %}
+  <p>No books found for "{{ q }}".</p>
+{% endif %}

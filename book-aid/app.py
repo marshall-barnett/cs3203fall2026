@@ -11,6 +11,13 @@ JSON API
                      the search page uses this to fill in each edition's price)
   /api/recommendations?books=...&genre=...   best selling books (books: one per line or separated by ;)
   /health            health check for Render / CI
+
+BookFilter (book_filter.py) owns the search bar and the search results: which
+editions match, the results table, and the "Only show books with prices" box.
+
+PriceSort (price_sort.py) puts the results in price order: the search results
+by each edition's lowest price, and each book's prices. The "Sort by" dropdown
+(?sort=low or ?sort=high) picks cheapest or most expensive first.
 """
 
 import os
@@ -19,6 +26,7 @@ from dataclasses import asdict
 from flask import Flask, abort, current_app, jsonify, render_template, request, url_for
 
 from book_recommender import GENRES, GENRES_KEY, generate_recommendations, parse_titles
+from book_filter import only_priced, search_results
 from price_sort import LOW_TO_HIGH, SORT_ORDERS, PriceSorting, chosen_order
 
 SERVICE_KEY = "price_service"
@@ -26,8 +34,7 @@ DEFAULT_PORT = 5000
 BAD_REQUEST = 400
 NOT_FOUND = 404
 PREVIEW_FLAG = "preview"
-ONLY_PRICED = "only_priced"
-CHECKED = "1"
+RECOMMENDATION_LIMIT = 5
 
 
 def create_app(service=None) -> Flask:
@@ -78,7 +85,7 @@ def index():
         "only_priced": only_priced(request.args),
         "sort_order": order,
         "sort_orders": SORT_ORDERS,
-        "bestsellers": _recommendations(None), # Pass None for home page bestsellers
+        "bestsellers": _recommendations(None),
         "popular": [] if query else _popular_books(),
     }
     if query:
@@ -95,7 +102,7 @@ def book_page(isbn):
     except ValueError:
         abort(NOT_FOUND)
     return render_template(
-        "book.html", **view, q="", sort_orders=SORT_ORDERS, recommendations=_recommendations(view["book"]) # Pass book object
+        "book.html", **view, q="", sort_orders=SORT_ORDERS, recommendations=_recommendations(view["book"])
     )
 
 
@@ -171,13 +178,29 @@ def _recommendations(book) -> list:
         return [_recommendation_row(rank, b) for rank, b in enumerate(books, start=1)]
 
 
+def _unique_recommendations(candidates: list, book) -> list:
+    """Keep the first ISBN occurrence, excluding the selected title."""
+    seen = {book.isbn}
+    title = book.title.casefold().strip()
+    recommendations = []
+    for candidate in candidates:
+        if candidate.isbn not in seen and candidate.title.casefold().strip() != title:
+            seen.add(candidate.isbn)
+            recommendations.append(candidate)
+    return recommendations
+
+
 # Shared logic
 
 
 def _editions(query: str, order: str = LOW_TO_HIGH) -> list[dict]:
-    """Matching editions with their lowest stored price (no live check here), sorted by PriceSort."""
-    service = _service()
-    rows = [_edition_row(book, service.stored_prices(book.isbn), order) for book in service.find_books(query)]
+    """BookFilter's matching editions with their lowest stored price, sorted by PriceSort."""
+    rows = search_results(
+        _service(),
+        query,
+        book_url=lambda isbn: url_for("book_page", isbn=isbn, **_sort_arg(order)),
+        prices_url=lambda isbn: url_for("api_prices", isbn=isbn, **{PREVIEW_FLAG: 1}),
+    )
     return PriceSorting().sortEditions(rows, order)
 
 
@@ -197,25 +220,9 @@ def _recommendation_row(rank: int, book) -> dict:
     }
 
 
-def _edition_row(book, stored: list, order: str) -> dict:
-    listings = PriceSorting().sortListings(stored)  # always low to high: the first one is the cheapest
-    return {
-        **asdict(book),
-        "cheapest_price": listings[0].price if listings else None,
-        "url": url_for("book_page", isbn=book.isbn, **_sort_arg(order)),
-        "prices_url": url_for("api_prices", isbn=book.isbn, **{PREVIEW_FLAG: 1}),
-    }
-
-
 def _sort_arg(order: str) -> dict:
     """?sort=... for links, left out when it is the default (low to high)."""
     return {} if order == LOW_TO_HIGH else {"sort": order}
-
-
-def only_priced(args) -> bool:
-    """The "Only show books with prices" box: on unless the visitor unticked it."""
-    values = args.getlist(ONLY_PRICED)
-    return values[-1] == CHECKED if values else True
 
 
 def _prices_view(isbn: str, args) -> dict:
